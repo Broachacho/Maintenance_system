@@ -1,0 +1,51 @@
+@model LoginViewModel
+@{
+    ViewData["Title"] = "Log in";
+    ViewData["BodyClass"] = "login-page";
+}
+<div class="login-shell">
+    <div class="login-visual" role="img" aria-label="DWCC college campus">
+        <div class="login-visual-header">
+            <img src="~/images/dwcc_logo.png" alt="" asp-append-version="true" />
+            <div>
+                <strong>Divine Word College of Calapan</strong>
+                <span>Calapan City, Oriental Mindoro</span>
+            </div>
+        </div>
+        <div class="login-visual-footer">
+            <span class="login-visual-label">
+                <i aria-hidden="true"></i>
+                Maintenance and Work Order System
+            </span>
+            <h2>DWCC Maintenance</h2>
+            <p>Work Order Assignment and Completion System</p>
+        </div>
+    </div>
+    <div class="login-panel">
+        <div class="login-box">
+            <img class="login-card-logo" src="~/images/dwcc_logo.png" alt="DWCC logo" asp-append-version="true" />
+            <form asp-action="Login" asp-route-returnUrl="@Context.Request.Query["returnUrl"]" method="post">
+                <div class="mb-3">
+                    <label asp-for="Username" class="form-label"></label>
+                    <input asp-for="Username" class="form-control" autocomplete="username" autofocus />
+                    <span asp-validation-for="Username" class="text-danger"></span>
+                </div>
+                <div class="mb-4">
+                    <label asp-for="Password" class="form-label"></label>
+                    <input asp-for="Password" class="form-control" autocomplete="current-password" />
+                    <span asp-validation-for="Password" class="text-danger"></span>
+                </div>
+                <div class="login-options mb-4">
+                    <label><input type="checkbox" /> Keep me signed in</label>
+                </div>
+                <button type="submit" class="btn btn-green w-100">Sign In</button>
+            </form>
+            <p class="mt-4 mb-0 text-muted small text-center">
+                Forgot your password? Contact the Maintenance Administrator or visit the Maintenance Office.
+            </p>
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,150 @@
+@model UserListViewModel
+@{
+    ViewData["Title"] = "User Accounts";
+    var firstEntry = Model.TotalCount == 0 ? 0 : (Model.Page - 1) * 10 + 1;
+    var lastEntry = Math.Min(Model.Page * 10, Model.TotalCount);
+    string LastActive(DateTime? lastLogin)
+    {
+        if (!lastLogin.HasValue) return "Never";
+        if (lastLogin.Value.Date == AppClock.Today) return $"Today, {lastLogin.Value:h:mm tt}";
+        if (lastLogin.Value.Date == AppClock.Today.AddDays(-1)) return $"Yesterday, {lastLogin.Value:h:mm tt}";
+        return lastLogin.Value.ToString("MMM d, yyyy");
+    }
+}
+
+<section class="user-management-page">
+    <header class="user-management-heading">
+        <div>
+            <h1>User Accounts</h1>
+            <p>Manage system users, their roles, and account access.</p>
+        </div>
+    </header>
+
+    <div class="user-count-grid" aria-label="Account summary">
+        <article class="user-count-card">
+            <span class="user-count-icon user-count-icon-active" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg>
+            </span>
+            <div><small>Active</small><strong>@Model.ActiveCount</strong></div>
+        </article>
+        <article class="user-count-card">
+            <span class="user-count-icon user-count-icon-locked" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+            </span>
+            <div><small>Locked</small><strong>@Model.LockedCount</strong></div>
+        </article>
+    </div>
+
+    <section class="user-list-card" aria-label="User account list">
+        <form asp-action="Users" method="get" class="user-filter-form">
+            <label class="user-search-field">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
+                <input type="search" name="search" value="@Model.Search" placeholder="Search name or username..."
+                       aria-label="Search users" />
+            </label>
+            <select name="role" class="form-select" aria-label="Filter by role">
+                <option value="">All Roles</option>
+                @foreach (var role in new[] { UserRole.Requester, UserRole.Staff })
+                {
+                    <option value="@role" selected="@(Model.Role == role)">@role</option>
+                }
+            </select>
+            <select name="status" class="form-select" aria-label="Filter by status">
+                <option value="">All Statuses</option>
+                <option value="active" selected="@(Model.Status == "active")">Active</option>
+                <option value="locked" selected="@(Model.Status == "locked")">Locked</option>
+                <option value="inactive" selected="@(Model.Status == "inactive")">Inactive</option>
+            </select>
+            <button type="submit" class="user-filter-button">Filter</button>
+            @if (!string.IsNullOrWhiteSpace(Model.Search) || Model.Role.HasValue || !string.IsNullOrWhiteSpace(Model.Status))
+            {
+                <a asp-action="Users" class="user-clear-filters">Clear</a>
+            }
+        </form>
+
+        <div class="user-list-toolbar">
+            <span><strong>@Model.TotalCount</strong> user account@(Model.TotalCount == 1 ? "" : "s")</span>
+            <div class="user-list-toolbar-actions">
+                <a asp-action="ExportUsers" asp-route-search="@Model.Search" asp-route-role="@Model.Role"
+                   asp-route-status="@Model.Status" class="user-export-link">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></svg>
+                    Export Users
+                </a>
+                <a asp-action="UserForm" class="user-primary-button">
+                    Add User
+                </a>
+            </div>
+        </div>
+
+        <div class="user-table-scroll">
+            <table class="user-table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Username / ID</th>
+                        <th>Role</th>
+                        <th>Status</th>
+                        <th>Last Active</th>
+                        <th><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var user in Model.Items)
+                    {
+                        var initials = string.Concat(user.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                            .Take(2).Select(part => char.ToUpperInvariant(part[0])));
+                        var isLocked = user.IsActive && user.LockoutEnd > AppClock.Now;
+                        var statusText = !user.IsActive ? "Inactive" : isLocked ? "Locked" : "Active";
+                        <tr>
+                            <td>
+                                <div class="user-name-cell">
+                                    <span class="user-list-avatar" aria-hidden="true">@initials</span>
+                                    <strong>@user.FullName</strong>
+                                </div>
+                            </td>
+                            <td class="user-username">@user.Username</td>
+                            <td><span class="user-role-badge role-@user.Role.ToString().ToLowerInvariant()">@user.Role</span></td>
+                            <td>
+                                <span class="user-status-badge status-@statusText.ToLowerInvariant()">
+                                    <i aria-hidden="true"></i>@statusText
+                                </span>
+                            </td>
+                            <td class="user-last-active">@LastActive(user.LastLoginAt)</td>
+                            <td>
+                                <div class="user-row-actions">
+                                    <a asp-action="UserForm" asp-route-id="@user.Id" class="user-edit-link">Edit</a>
+                                    <details class="user-reset-menu">
+                                        <summary>
+                                            Reset Password
+                                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" /></svg>
+                                        </summary>
+                                        <div class="user-reset-menu-popover">
+                                            <a asp-action="ResetPassword" asp-route-id="@user.Id">Set temporary password</a>
+                                        </div>
+                                    </details>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    @if (Model.Items.Count == 0)
+                    {
+                        <tr><td colspan="7" class="user-empty-state">No user accounts match these filters.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <footer class="user-list-footer">
+            <span>Showing @firstEntry-@lastEntry of @Model.TotalCount users</span>
+            <nav class="user-pagination" aria-label="User list pages">
+                <a asp-action="Users" asp-route-search="@Model.Search" asp-route-role="@Model.Role"
+                   asp-route-status="@Model.Status" asp-route-page="@(Model.Page - 1)"
+                   class="@(Model.Page <= 1 ? "is-disabled" : "")" aria-label="Previous page">&lsaquo;</a>
+                <span>Page @Model.Page of @Model.TotalPages</span>
+                <a asp-action="Users" asp-route-search="@Model.Search" asp-route-role="@Model.Role"
+                   asp-route-status="@Model.Status" asp-route-page="@(Model.Page + 1)"
+                   class="@(Model.Page >= Model.TotalPages ? "is-disabled" : "")" aria-label="Next page">&rsaquo;</a>
+            </nav>
+        </footer>
+    </section>
+</section>

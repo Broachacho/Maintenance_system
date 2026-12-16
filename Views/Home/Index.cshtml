@@ -1,0 +1,413 @@
+@model DashboardViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+    var statusCards = new[]
+    {
+        WorkOrderStatus.Pending,
+        WorkOrderStatus.Accepted,
+        WorkOrderStatus.Ongoing,
+        WorkOrderStatus.Completed,
+        WorkOrderStatus.Cancelled
+    };
+}
+
+@if (Model.Role == UserRole.Admin)
+{
+    <div class="admin-dashboard">
+        <div class="admin-dashboard-heading">
+            <div>
+                <h1>Dashboard</h1>
+            </div>
+            <div class="admin-dashboard-actions">
+                <a class="admin-button admin-button-light" asp-controller="Reports" asp-action="Index">View Reports</a>
+                <a class="admin-button admin-button-primary" asp-controller="Admin" asp-action="Users">Manage Users</a>
+            </div>
+        </div>
+
+        <div class="admin-stat-grid">
+            @foreach (var status in statusCards)
+            {
+                var icon = status switch
+                {
+                    WorkOrderStatus.Pending => "◷",
+                    WorkOrderStatus.Accepted => "✓",
+                    WorkOrderStatus.Ongoing => "↻",
+                    WorkOrderStatus.Completed => "✓",
+                    _ => "×"
+                };
+                <a class="admin-stat-card admin-stat-@status.ToString().ToLowerInvariant()"
+                   asp-controller="WorkOrders" asp-action="Index" asp-route-status="@status">
+                    <span class="admin-stat-icon" aria-hidden="true">@icon</span>
+                    <span class="admin-stat-label">@status</span>
+                    <strong>@Model.StatusCounts[status]</strong>
+                </a>
+            }
+            <a class="admin-stat-card admin-stat-overdue"
+               asp-controller="WorkOrders" asp-action="Index" asp-route-overdue="true">
+                <span class="admin-stat-icon" aria-hidden="true">!</span>
+                <span class="admin-stat-label">Overdue</span>
+                <strong>@Model.Overdue.Count</strong>
+            </a>
+        </div>
+
+        <div class="admin-insights-grid">
+            <section class="admin-card admin-rating-card">
+                <h2>Average Requester Rating</h2>
+                <div class="admin-rating-content">
+                    <div class="admin-rating-summary">
+                        <div>
+                            <strong>@(Model.AverageRating?.ToString("0.0") ?? "N/A")</strong>
+                            <span>/ 5.0</span>
+                        </div>
+                        <div class="admin-rating-stars" aria-hidden="true">★★★★★</div>
+                        <small>Based on @Model.RatingCount ratings</small>
+                    </div>
+                    <div class="admin-rating-breakdown">
+                        @for (var rating = 5; rating >= 1; rating--)
+                        {
+                            var count = Model.RatingBreakdown.TryGetValue(rating, out var value) ? value : 0;
+                            var percentage = Model.RatingCount == 0 ? 0 : (int)Math.Round(count * 100.0 / Model.RatingCount);
+                            <div class="admin-rating-row">
+                                <span>@rating <span aria-hidden="true">★</span></span>
+                                <div class="admin-rating-track"><span style="width: @(percentage)%"></span></div>
+                                <small>@percentage%</small>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+
+            <section class="admin-card admin-workload-card">
+                <h2>Open Workload per Staff Member</h2>
+                <div class="table-container">
+                    <table class="table admin-table">
+                        <thead>
+                            <tr><th>Staff</th><th>Accepted</th><th>Ongoing</th><th>Total Open</th><th>Overdue</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var staff in Model.Workload)
+                            {
+                                <tr>
+                                    <td>
+                                        <span class="admin-staff-initial">@staff.Name.Substring(0, 1).ToUpperInvariant()</span>
+                                        @staff.Name
+                                    </td>
+                                    <td>@staff.Accepted</td>
+                                    <td>@staff.Ongoing</td>
+                                    <td><strong>@staff.Open</strong></td>
+                                    <td><span class="admin-overdue-count @(staff.Overdue > 0 ? "has-overdue" : "")">@staff.Overdue</span></td>
+                                </tr>
+                            }
+                            @if (Model.Workload.Count == 0)
+                            {
+                                <tr><td colspan="5" class="text-center py-4">No staff workload yet.</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <section class="admin-card admin-recent-card">
+            <div class="admin-card-heading">
+                <h2>Recent Requests</h2>
+                <form asp-controller="WorkOrders" asp-action="Index" method="get" class="admin-search-form">
+                    <input type="search" name="Search" placeholder="Search work orders..." aria-label="Search work orders" />
+                    <button type="submit" aria-label="Search work orders">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
+                    </button>
+                </form>
+            </div>
+            <div class="admin-recent-table">
+                <partial name="_WorkOrderTable" model="Model.Recent" />
+            </div>
+            <a class="admin-view-all" asp-controller="WorkOrders" asp-action="Index">View all work orders</a>
+        </section>
+    </div>
+}
+else if (Model.Role == UserRole.Requester)
+{
+    var requests = Model.RequestList;
+    var f = requests.Filter;
+    var firstEntry = requests.Total == 0 ? 0 : (f.Page - 1) * 5 + 1;
+    var lastEntry = Math.Min(f.Page * 5, requests.Total);
+    <div class="admin-dashboard requester-dashboard requester-requests-page">
+        <div class="admin-dashboard-heading">
+            <div>
+                <h1>Dashboard</h1>
+            </div>
+            <div class="admin-dashboard-actions">
+                <a class="admin-button admin-button-primary" asp-controller="WorkOrders" asp-action="Create">New Request</a>
+            </div>
+        </div>
+
+        <div class="admin-stat-grid">
+            @foreach (var status in statusCards)
+            {
+                var icon = status switch
+                {
+                    WorkOrderStatus.Pending => "◷",
+                    WorkOrderStatus.Accepted => "✓",
+                    WorkOrderStatus.Ongoing => "↻",
+                    WorkOrderStatus.Completed => "✓",
+                    _ => "×"
+                };
+                <a class="admin-stat-card admin-stat-@status.ToString().ToLowerInvariant()"
+                   asp-controller="Home" asp-action="Index" asp-route-status="@status">
+                    <span class="admin-stat-icon" aria-hidden="true">@icon</span>
+                    <span class="admin-stat-label">@status</span>
+                    <strong>@Model.StatusCounts[status]</strong>
+                </a>
+            }
+            <a class="admin-stat-card admin-stat-overdue"
+               asp-controller="Home" asp-action="Index" asp-route-overdue="true">
+                <span class="admin-stat-icon" aria-hidden="true">!</span>
+                <span class="admin-stat-label">Overdue</span>
+                <strong>@Model.Overdue.Count</strong>
+            </a>
+        </div>
+
+        <h2 class="h5 page-title">My Requests</h2>
+        <section class="admin-card requester-filter-card">
+            <nav class="request-status-tabs" aria-label="Filter requests by status">
+                <a class="@(!f.Status.HasValue ? "active" : "")"
+                   asp-controller="Home" asp-action="Index" asp-route-search="@f.Search"
+                   asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue">
+                    All (@requests.AllCount)
+                </a>
+                @foreach (var status in Enum.GetValues<WorkOrderStatus>())
+                {
+                    <a class="@(f.Status == status ? "active" : "")"
+                       asp-controller="Home" asp-action="Index" asp-route-status="@status"
+                       asp-route-search="@f.Search" asp-route-priority="@f.Priority"
+                       asp-route-overdue="@f.Overdue">
+                        @status (@requests.StatusCounts.GetValueOrDefault(status))
+                    </a>
+                }
+            </nav>
+
+            <form asp-controller="Home" asp-action="Index" method="get" class="request-filter-form">
+                @if (f.Status.HasValue)
+                {
+                    <input type="hidden" name="status" value="@f.Status" />
+                }
+                <div class="request-filter-search">
+                    <label for="request-search">Search</label>
+                    <input id="request-search" type="search" name="search" value="@f.Search"
+                           class="form-control" placeholder="Search WO number, title, or room..." />
+                </div>
+                <div class="request-filter-priority">
+                    <label for="request-priority">Priority</label>
+                    <select id="request-priority" name="priority" class="form-select">
+                        <option value="">All Priorities</option>
+                        @foreach (var priority in Enum.GetValues<Priority>())
+                        {
+                            <option value="@priority" selected="@(f.Priority == priority)">@priority</option>
+                        }
+                    </select>
+                </div>
+                <label class="request-overdue-filter">
+                    <input type="checkbox" name="overdue" value="true" checked="@f.Overdue" />
+                    <span>Overdue only</span>
+                </label>
+                <div class="request-filter-actions">
+                    <a class="request-reset-button" asp-controller="Home" asp-action="Index">Reset</a>
+                    <button class="btn btn-green" type="submit">Filter</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="admin-card requester-results-card">
+            <div class="request-results-heading">
+                <strong>Showing @requests.Items.Count of @requests.Total work orders</strong>
+                @if (requests.TotalPages > 0)
+                {
+                    <span>Page @f.Page of @requests.TotalPages</span>
+                }
+            </div>
+            <div class="admin-recent-table">
+                <partial name="~/Views/WorkOrders/_RequesterWorkOrderTable.cshtml" model="requests.Items" />
+            </div>
+            <div class="request-results-footer">
+                <span>Showing @firstEntry to @lastEntry of @requests.Total entries</span>
+                @if (requests.TotalPages > 1)
+                {
+                    <nav aria-label="Request pages">
+                        <ul class="pagination request-pagination">
+                            <li class="page-item @(f.Page <= 1 ? "disabled" : "")">
+                                @if (f.Page <= 1)
+                                {
+                                    <span class="page-link">Previous</span>
+                                }
+                                else
+                                {
+                                    <a class="page-link" asp-controller="Home" asp-action="Index"
+                                       asp-route-page="@(f.Page - 1)" asp-route-search="@f.Search"
+                                       asp-route-status="@f.Status" asp-route-priority="@f.Priority"
+                                       asp-route-overdue="@f.Overdue">Previous</a>
+                                }
+                            </li>
+                            @for (var pageNumber = 1; pageNumber <= requests.TotalPages; pageNumber++)
+                            {
+                                <li class="page-item @(pageNumber == f.Page ? "active" : "")">
+                                    <a class="page-link" asp-controller="Home" asp-action="Index"
+                                       asp-route-page="@pageNumber" asp-route-search="@f.Search"
+                                       asp-route-status="@f.Status" asp-route-priority="@f.Priority"
+                                       asp-route-overdue="@f.Overdue">@pageNumber</a>
+                                </li>
+                            }
+                            <li class="page-item @(f.Page >= requests.TotalPages ? "disabled" : "")">
+                                @if (f.Page >= requests.TotalPages)
+                                {
+                                    <span class="page-link">Next</span>
+                                }
+                                else
+                                {
+                                    <a class="page-link" asp-controller="Home" asp-action="Index"
+                                       asp-route-page="@(f.Page + 1)" asp-route-search="@f.Search"
+                                       asp-route-status="@f.Status" asp-route-priority="@f.Priority"
+                                       asp-route-overdue="@f.Overdue">Next</a>
+                                }
+                            </li>
+                        </ul>
+                    </nav>
+                }
+            </div>
+        </section>
+    </div>
+}
+else if (Model.Role == UserRole.Staff)
+{
+    <div class="admin-dashboard staff-dashboard">
+        <div class="admin-dashboard-heading">
+            <div>
+                <h1>Dashboard</h1>
+            </div>
+            <div class="admin-dashboard-actions">
+                <a class="admin-button admin-button-light" asp-controller="WorkOrders" asp-action="Index">View Work Orders</a>
+                <a class="admin-button admin-button-primary" asp-controller="WorkOrders" asp-action="Index" asp-route-mine="true">My Tasks</a>
+            </div>
+        </div>
+
+        <div class="admin-stat-grid">
+            @foreach (var status in statusCards)
+            {
+                var icon = status switch
+                {
+                    WorkOrderStatus.Pending => "◷",
+                    WorkOrderStatus.Accepted => "✓",
+                    WorkOrderStatus.Ongoing => "↻",
+                    WorkOrderStatus.Completed => "✓",
+                    _ => "×"
+                };
+                <a class="admin-stat-card admin-stat-@status.ToString().ToLowerInvariant()"
+                   asp-controller="WorkOrders" asp-action="Index" asp-route-status="@status">
+                    <span class="admin-stat-icon" aria-hidden="true">@icon</span>
+                    <span class="admin-stat-label">@status</span>
+                    <strong>@Model.StatusCounts[status]</strong>
+                </a>
+            }
+            <a class="admin-stat-card admin-stat-overdue"
+               asp-controller="WorkOrders" asp-action="Index" asp-route-overdue="true">
+                <span class="admin-stat-icon" aria-hidden="true">!</span>
+                <span class="admin-stat-label">Overdue</span>
+                <strong>@Model.Overdue.Count</strong>
+            </a>
+        </div>
+
+        <div class="staff-work-queues">
+            <section class="admin-card">
+                <div class="admin-card-heading">
+                    <h2>New Requests Waiting for Acceptance</h2>
+                    <a class="admin-view-all" asp-controller="WorkOrders" asp-action="Index" asp-route-status="@WorkOrderStatus.Pending">View queue</a>
+                </div>
+                <div class="admin-recent-table">
+                    <partial name="_WorkOrderTable" model="Model.Incoming" />
+                </div>
+            </section>
+
+            <section class="admin-card">
+                <div class="admin-card-heading">
+                    <h2>My Open Tasks</h2>
+                    <a class="admin-view-all" asp-controller="WorkOrders" asp-action="Index" asp-route-mine="true">View tasks</a>
+                </div>
+                <div class="admin-recent-table">
+                    <partial name="_WorkOrderTable" model="Model.MyTasks" />
+                </div>
+            </section>
+        </div>
+
+        @if (Model.Overdue.Count > 0)
+        {
+            <section class="admin-card admin-recent-card">
+                <div class="admin-card-heading">
+                    <h2 class="text-danger">Overdue Work Orders</h2>
+                </div>
+                <div class="admin-recent-table">
+                    <partial name="_WorkOrderTable" model="Model.Overdue" />
+                </div>
+            </section>
+        }
+    </div>
+}
+else
+{
+    <h1 class="h3 page-title">Dashboard</h1>
+
+    <div class="row g-3 mb-4">
+        @foreach (var item in Model.StatusCounts)
+        {
+            <div class="col-6 col-md-4 col-lg-2">
+                <a class="stat-card" asp-controller="WorkOrders" asp-action="Index" asp-route-status="@item.Key">
+                    <div class="stat-label">@item.Key</div>
+                    <div class="stat-number">@item.Value</div>
+                </a>
+            </div>
+        }
+        <div class="col-6 col-md-4 col-lg-2">
+            <a class="stat-card" asp-controller="WorkOrders" asp-action="Index" asp-route-overdue="true">
+                <div class="stat-label">Overdue</div>
+                <div class="stat-number text-danger">@Model.Overdue.Count</div>
+            </a>
+        </div>
+    </div>
+
+    @if (Model.Role == UserRole.Staff)
+    {
+        <div class="neo-card">
+            <h2 class="h5 page-title">New Requests Waiting for Acceptance</h2>
+            <partial name="_WorkOrderTable" model="Model.Incoming" />
+        </div>
+        <div class="neo-card">
+            <h2 class="h5 page-title">My Open Tasks</h2>
+            <partial name="_WorkOrderTable" model="Model.MyTasks" />
+        </div>
+    }
+
+    @if (Model.Overdue.Count > 0)
+    {
+        <div class="neo-card">
+            <h2 class="h5 text-danger fw-bold">Overdue Work Orders</h2>
+            <partial name="_WorkOrderTable" model="Model.Overdue" />
+        </div>
+    }
+
+    @if (Model.Role != UserRole.Staff)
+    {
+        <div class="neo-card">
+            <div class="d-flex justify-content-between">
+                <h2 class="h5 page-title">Recent Requests</h2>
+                @if (Model.Role == UserRole.Requester)
+                {
+                    <a asp-controller="WorkOrders" asp-action="Create" class="btn btn-green mb-2">New Request</a>
+                }
+            </div>
+            <partial name="_WorkOrderTable" model="Model.Recent" />
+        </div>
+    }
+
+    @if (Model.Role != UserRole.Requester)
+    {
+        <partial name="_Workload" model="Model.Workload" />
+    }
+}

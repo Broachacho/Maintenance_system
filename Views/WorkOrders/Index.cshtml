@@ -1,0 +1,387 @@
+@model WorkOrderListViewModel
+@{
+    ViewData["Title"] = User.IsInRole("Admin") ? "All Work Orders" : "Work Orders";
+    var f = Model.Filter;
+}
+
+@if (User.IsInRole("Requester"))
+{
+    var firstEntry = Model.Total == 0 ? 0 : (f.Page - 1) * 5 + 1;
+    var lastEntry = Math.Min(f.Page * 5, Model.Total);
+    <div class="admin-dashboard requester-requests-page">
+        <div class="admin-dashboard-heading">
+            <div>
+                <h1>My Requests</h1>
+                <p>Track, filter, and manage all your submitted maintenance work orders.</p>
+            </div>
+            <div class="admin-dashboard-actions">
+                <a class="admin-button admin-button-primary" asp-action="Create">New Request</a>
+            </div>
+        </div>
+
+        <section class="admin-card requester-filter-card">
+            <nav class="request-status-tabs" aria-label="Filter requests by status">
+                <a class="@(!f.Status.HasValue ? "active" : "")"
+                   asp-action="Index" asp-route-search="@f.Search" asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue">
+                    All (@Model.AllCount)
+                </a>
+                @foreach (var status in Enum.GetValues<WorkOrderStatus>())
+                {
+                    <a class="@(f.Status == status ? "active" : "")"
+                       asp-action="Index" asp-route-status="@status" asp-route-search="@f.Search"
+                       asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue">
+                        @status (@Model.StatusCounts.GetValueOrDefault(status))
+                    </a>
+                }
+            </nav>
+
+            <form asp-action="Index" method="get" class="request-filter-form">
+                @if (f.Status.HasValue)
+                {
+                    <input type="hidden" name="status" value="@f.Status" />
+                }
+                <div class="request-filter-search">
+                    <label for="request-search">Search</label>
+                    <input id="request-search" type="search" name="search" value="@f.Search"
+                           class="form-control" placeholder="Search WO number, title, or room..." />
+                </div>
+                <div class="request-filter-priority">
+                    <label for="request-priority">Priority</label>
+                    <select id="request-priority" name="priority" class="form-select">
+                        <option value="">All Priorities</option>
+                        @foreach (var priority in Enum.GetValues<Priority>())
+                        {
+                            <option value="@priority" selected="@(f.Priority == priority)">@priority</option>
+                        }
+                    </select>
+                </div>
+                <label class="request-overdue-filter">
+                    <input type="checkbox" name="overdue" value="true" checked="@f.Overdue" />
+                    <span>Overdue only</span>
+                </label>
+                <div class="request-filter-actions">
+                    <a class="request-reset-button" asp-action="Index">Reset</a>
+                    <button class="btn btn-green" type="submit">Filter</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="admin-card requester-results-card">
+            <div class="request-results-heading">
+                <strong>Showing @Model.Items.Count of @Model.Total work orders</strong>
+                @if (Model.TotalPages > 0)
+                {
+                    <span>Page @f.Page of @Model.TotalPages</span>
+                }
+            </div>
+            <div class="admin-recent-table">
+                <partial name="_RequesterWorkOrderTable" model="Model.Items" />
+            </div>
+            <div class="request-results-footer">
+                <span>Showing @firstEntry to @lastEntry of @Model.Total entries</span>
+                @if (Model.TotalPages > 1)
+                {
+                    <nav aria-label="Request pages">
+                        <ul class="pagination request-pagination">
+                            <li class="page-item @(f.Page <= 1 ? "disabled" : "")">
+                                @if (f.Page <= 1)
+                                {
+                                    <span class="page-link">Previous</span>
+                                }
+                                else
+                                {
+                                    <a class="page-link" asp-action="Index" asp-route-page="@(f.Page - 1)"
+                                       asp-route-search="@f.Search" asp-route-status="@f.Status"
+                                       asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue">Previous</a>
+                                }
+                            </li>
+                            @for (var pageNumber = 1; pageNumber <= Model.TotalPages; pageNumber++)
+                            {
+                                <li class="page-item @(pageNumber == f.Page ? "active" : "")">
+                                    <a class="page-link" asp-action="Index" asp-route-page="@pageNumber"
+                                       asp-route-search="@f.Search" asp-route-status="@f.Status"
+                                       asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue">@pageNumber</a>
+                                </li>
+                            }
+                            <li class="page-item @(f.Page >= Model.TotalPages ? "disabled" : "")">
+                                @if (f.Page >= Model.TotalPages)
+                                {
+                                    <span class="page-link">Next</span>
+                                }
+                                else
+                                {
+                                    <a class="page-link" asp-action="Index" asp-route-page="@(f.Page + 1)"
+                                       asp-route-search="@f.Search" asp-route-status="@f.Status"
+                                       asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue">Next</a>
+                                }
+                            </li>
+                        </ul>
+                    </nav>
+                }
+            </div>
+        </section>
+    </div>
+}
+else if (User.IsInRole("Staff"))
+{
+    var staffFirstEntry = Model.Total == 0 ? 0 : (f.Page - 1) * 10 + 1;
+    var staffLastEntry = Math.Min(f.Page * 10, Model.Total);
+    var taskSummary = Model.StaffTaskSummary;
+    <div class="admin-dashboard staff-work-orders-page">
+        <div class="admin-dashboard-heading">
+            <div>
+                <h1>@(f.Mine ? "My Tasks" : "Work Orders")</h1>
+                <p>@(f.Mine ? "Review and manage work assigned to you." : "Review incoming maintenance requests and work order progress.")</p>
+            </div>
+        </div>
+
+        @if (taskSummary != null)
+        {
+            <div class="admin-stat-grid staff-task-kpi-grid">
+                <a class="admin-stat-card admin-stat-accepted"
+                   asp-action="Index" asp-route-mine="true" asp-route-status="@WorkOrderStatus.Accepted">
+                    <span class="admin-stat-icon" aria-hidden="true">✓</span>
+                    <span class="admin-stat-label">Accepted</span>
+                    <strong>@taskSummary.Accepted</strong>
+                </a>
+                <a class="admin-stat-card admin-stat-ongoing"
+                   asp-action="Index" asp-route-mine="true" asp-route-status="@WorkOrderStatus.Ongoing">
+                    <span class="admin-stat-icon" aria-hidden="true">↻</span>
+                    <span class="admin-stat-label">Ongoing</span>
+                    <strong>@taskSummary.Ongoing</strong>
+                </a>
+                <a class="admin-stat-card admin-stat-completed"
+                   asp-action="Index" asp-route-mine="true" asp-route-status="@WorkOrderStatus.Completed">
+                    <span class="admin-stat-icon" aria-hidden="true">✓</span>
+                    <span class="admin-stat-label">Completed</span>
+                    <strong>@taskSummary.Completed</strong>
+                </a>
+                <a class="admin-stat-card admin-stat-overdue"
+                   asp-action="Index" asp-route-mine="true" asp-route-overdue="true">
+                    <span class="admin-stat-icon" aria-hidden="true">!</span>
+                    <span class="admin-stat-label">Overdue</span>
+                    <strong>@taskSummary.Overdue</strong>
+                </a>
+                <a class="admin-stat-card admin-stat-hours-logged"
+                   asp-action="Index" asp-route-mine="true" asp-route-status="@WorkOrderStatus.Completed">
+                    <span class="admin-stat-icon" aria-hidden="true">◷</span>
+                    <span class="admin-stat-label">Hours Logged</span>
+                    <strong>@($"{taskSummary.HoursLogged:0.##}h")</strong>
+                </a>
+            </div>
+        }
+
+        <section class="admin-card staff-filter-card">
+            <form asp-action="Index" method="get" class="staff-filter-form">
+                @if (f.Mine)
+                {
+                    <input type="hidden" name="mine" value="true" />
+                }
+                <div>
+                    <label for="staff-search">Search</label>
+                    <input id="staff-search" type="search" name="search" value="@f.Search"
+                           class="form-control" placeholder="Search number, title, or room..." />
+                </div>
+                <div>
+                    <label for="staff-status">Status</label>
+                    <select id="staff-status" name="status" class="form-select">
+                        <option value="">All statuses</option>
+                        @foreach (var status in Enum.GetValues<WorkOrderStatus>())
+                        {
+                            <option value="@status" selected="@(f.Status == status)">@status</option>
+                        }
+                    </select>
+                </div>
+                <div>
+                    <label for="staff-priority">Priority</label>
+                    <select id="staff-priority" name="priority" class="form-select">
+                        <option value="">All priorities</option>
+                        @foreach (var priority in Enum.GetValues<Priority>())
+                        {
+                            <option value="@priority" selected="@(f.Priority == priority)">@priority</option>
+                        }
+                    </select>
+                </div>
+                <label class="staff-overdue-filter">
+                    <input type="checkbox" name="overdue" value="true" checked="@f.Overdue" />
+                    <span>Overdue only</span>
+                </label>
+                <div class="staff-filter-actions">
+                    <a class="request-reset-button" asp-action="Index" asp-route-mine="@f.Mine">Reset</a>
+                    <button class="btn btn-green" type="submit">Apply filters</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="admin-card staff-results-card">
+            <div class="request-results-heading">
+                <strong>@Model.Total work order(s)</strong>
+                @if (Model.TotalPages > 0)
+                {
+                    <span>Page @f.Page of @Model.TotalPages</span>
+                }
+            </div>
+            <div class="admin-recent-table">
+                <partial name="_WorkOrderTable" model="Model.Items" />
+            </div>
+            <div class="request-results-footer">
+                <span>Showing @staffFirstEntry to @staffLastEntry of @Model.Total entries</span>
+                @if (Model.TotalPages > 1)
+                {
+                    <nav aria-label="Work order pages">
+                        <ul class="pagination request-pagination">
+                            <li class="page-item @(f.Page <= 1 ? "disabled" : "")">
+                                @if (f.Page <= 1)
+                                {
+                                    <span class="page-link">Previous</span>
+                                }
+                                else
+                                {
+                                    <a class="page-link" asp-action="Index" asp-route-page="@(f.Page - 1)"
+                                       asp-route-search="@f.Search" asp-route-status="@f.Status"
+                                       asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue"
+                                       asp-route-mine="@f.Mine">Previous</a>
+                                }
+                            </li>
+                            @for (var pageNumber = 1; pageNumber <= Model.TotalPages; pageNumber++)
+                            {
+                                <li class="page-item @(pageNumber == f.Page ? "active" : "")">
+                                    <a class="page-link" asp-action="Index" asp-route-page="@pageNumber"
+                                       asp-route-search="@f.Search" asp-route-status="@f.Status"
+                                       asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue"
+                                       asp-route-mine="@f.Mine">@pageNumber</a>
+                                </li>
+                            }
+                            <li class="page-item @(f.Page >= Model.TotalPages ? "disabled" : "")">
+                                @if (f.Page >= Model.TotalPages)
+                                {
+                                    <span class="page-link">Next</span>
+                                }
+                                else
+                                {
+                                    <a class="page-link" asp-action="Index" asp-route-page="@(f.Page + 1)"
+                                       asp-route-search="@f.Search" asp-route-status="@f.Status"
+                                       asp-route-priority="@f.Priority" asp-route-overdue="@f.Overdue"
+                                       asp-route-mine="@f.Mine">Next</a>
+                                }
+                            </li>
+                        </ul>
+                    </nav>
+                }
+            </div>
+        </section>
+    </div>
+}
+else
+{
+    var firstEntry = Model.Total == 0 ? 0 : (f.Page - 1) * 10 + 1;
+    var lastEntry = Math.Min(f.Page * 10, Model.Total);
+    <div class="admin-dashboard admin-work-orders-page">
+        <div class="admin-dashboard-heading">
+            <div>
+                <h1>All Work Orders</h1>
+                <p>Track and manage all campus maintenance work orders &bull; @Model.Total total work orders</p>
+            </div>
+            <div class="admin-dashboard-actions">
+                <a class="admin-button admin-button-primary" asp-action="Create">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    New Request
+                </a>
+            </div>
+        </div>
+
+        <section class="admin-card admin-work-order-filter-card">
+            <form asp-action="Index" method="get" class="admin-work-order-filter">
+                <div class="admin-work-order-search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></svg>
+                    <input type="search" name="search" value="@f.Search" class="form-control"
+                           placeholder="Search number, title, or room..." aria-label="Search work orders" />
+                </div>
+                <select name="status" class="form-select" aria-label="Filter by status">
+                    <option value="">All Statuses</option>
+                    @foreach (var status in Enum.GetValues<WorkOrderStatus>())
+                    {
+                        <option value="@status" selected="@(f.Status == status)">@status</option>
+                    }
+                </select>
+                <select name="categoryId" class="form-select" aria-label="Filter by category">
+                    <option value="">All Categories</option>
+                    @foreach (var category in Model.Categories)
+                    {
+                        <option value="@category.Id" selected="@(f.CategoryId == category.Id)">@category.Name</option>
+                    }
+                </select>
+                <select name="priority" class="form-select" aria-label="Filter by priority">
+                    <option value="">All Priorities</option>
+                    @foreach (var priority in Enum.GetValues<Priority>())
+                    {
+                        <option value="@priority" selected="@(f.Priority == priority)">@priority</option>
+                    }
+                </select>
+                <label class="admin-work-order-overdue">
+                    <input type="checkbox" name="overdue" value="true" checked="@f.Overdue" />
+                    <span>Overdue only</span>
+                </label>
+                <div class="admin-work-order-filter-actions">
+                    <button class="btn btn-green" type="submit">Filter</button>
+                    <a asp-action="Index">Clear Filters</a>
+                </div>
+            </form>
+        </section>
+
+        <section class="admin-card admin-work-orders-results">
+            <div class="admin-work-orders-results-heading">
+                <strong>@Model.Total work orders</strong>
+                <span>Page @f.Page of @(Model.TotalPages == 0 ? 1 : Model.TotalPages)</span>
+            </div>
+            <div class="admin-recent-table">
+                <partial name="_WorkOrderTable" model="Model.Items" />
+            </div>
+            <div class="request-results-footer">
+                <span>Showing @firstEntry to @lastEntry of @Model.Total work orders</span>
+        @if (Model.TotalPages > 1)
+        {
+            <nav aria-label="Work order pages">
+                <ul class="pagination request-pagination">
+                    <li class="page-item @(f.Page <= 1 ? "disabled" : "")">
+                        @if (f.Page <= 1)
+                        {
+                            <span class="page-link">Previous</span>
+                        }
+                        else
+                        {
+                            <a class="page-link" asp-action="Index" asp-route-page="@(f.Page - 1)"
+                               asp-route-search="@f.Search" asp-route-status="@f.Status"
+                               asp-route-categoryId="@f.CategoryId" asp-route-priority="@f.Priority"
+                               asp-route-overdue="@f.Overdue">Previous</a>
+                        }
+                    </li>
+                    @for (var pageNumber = 1; pageNumber <= Model.TotalPages; pageNumber++)
+                    {
+                        <li class="page-item @(pageNumber == f.Page ? "active" : "")">
+                            <a class="page-link" asp-action="Index" asp-route-page="@pageNumber"
+                               asp-route-search="@f.Search" asp-route-status="@f.Status"
+                               asp-route-categoryId="@f.CategoryId" asp-route-priority="@f.Priority"
+                               asp-route-overdue="@f.Overdue">@pageNumber</a>
+                        </li>
+                    }
+                    <li class="page-item @(f.Page >= Model.TotalPages ? "disabled" : "")">
+                        @if (f.Page >= Model.TotalPages)
+                        {
+                            <span class="page-link">Next</span>
+                        }
+                        else
+                        {
+                            <a class="page-link" asp-action="Index" asp-route-page="@(f.Page + 1)"
+                               asp-route-search="@f.Search" asp-route-status="@f.Status"
+                               asp-route-categoryId="@f.CategoryId" asp-route-priority="@f.Priority"
+                               asp-route-overdue="@f.Overdue">Next</a>
+                        }
+                    </li>
+                </ul>
+            </nav>
+        }
+            </div>
+        </section>
+    </div>
+}

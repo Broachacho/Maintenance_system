@@ -1,0 +1,94 @@
+@model UserFormViewModel
+@{
+    var isNew = Model.Id == 0;
+    var canRetainAdminRole = !isNew && Model.CanRetainAdminRole;
+    ViewData["Title"] = isNew ? "Add New User" : "Edit User";
+}
+
+<section class="user-form-page">
+    <header class="user-form-heading">
+        <h1>@ViewData["Title"]</h1>
+        <p>@(isNew
+            ? "Create an account for a DWCC requester or maintenance staff member."
+            : "Update this account's profile, role, and access status.")</p>
+    </header>
+
+    <section class="user-form-card">
+        <form asp-action="UserForm" method="post" autocomplete="off">
+            <input type="hidden" asp-for="Id" />
+            <div asp-validation-summary="ModelOnly" class="user-form-summary" role="alert"></div>
+
+            <div class="user-form-grid">
+                <div class="user-form-field">
+                    <label asp-for="FullName">Full Name <span>*</span></label>
+                    <input asp-for="FullName" class="form-control" placeholder="e.g. Juan Dela Cruz" autocomplete="name" />
+                    <span asp-validation-for="FullName" class="user-form-error"></span>
+                </div>
+
+                <div class="user-form-field">
+                    <label asp-for="Username">Username / ID Number <span>*</span></label>
+                    <input asp-for="Username" class="form-control" autocomplete="username" />
+                    <span asp-validation-for="Username" class="user-form-error"></span>
+                </div>
+
+                <div class="user-form-field">
+                    <label asp-for="Role">Role <span>*</span></label>
+                    <select asp-for="Role" class="form-select">
+                        <option value="">Select a role</option>
+                        @foreach (var role in Enum.GetValues<UserRole>())
+                        {
+                            if (role != UserRole.Admin || canRetainAdminRole)
+                            {
+                                <option value="@((int)role)">@role</option>
+                            }
+                        }
+                    </select>
+                    <span asp-validation-for="Role" class="user-form-error"></span>
+                    @if (!canRetainAdminRole)
+                    {
+                        <small>Administrator accounts cannot be created or assigned from this form.</small>
+                    }
+                </div>
+
+                @if (isNew)
+                {
+                    <div class="user-form-field user-form-field-wide">
+                        <label asp-for="Password">Temporary Password <span>*</span></label>
+                        <div class="user-form-password">
+                            <input asp-for="Password" class="form-control" type="password"
+                                   placeholder="Enter a temporary password" autocomplete="new-password" />
+                            <button type="button" aria-controls="Password" aria-label="Show password" data-password-toggle>
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="3" /></svg>
+                            </button>
+                        </div>
+                        <span asp-validation-for="Password" class="user-form-error"></span>
+                        <small>At least 8 characters. The user will be asked to change it at first login.</small>
+                    </div>
+                }
+            </div>
+
+            <div class="user-form-options">
+                <label class="user-checkbox-row">
+                    <input asp-for="IsActive" />
+                    <span><strong>Account is active</strong><small>Allow this user to sign in.</small></span>
+                </label>
+                @if (isNew)
+                {
+                    <label class="user-checkbox-row">
+                        <input asp-for="RequirePasswordChange" />
+                        <span><strong>Require password change on first login</strong><small>Recommended when setting a temporary password.</small></span>
+                    </label>
+                }
+            </div>
+
+            <div class="user-form-actions">
+                <button type="submit" class="user-primary-button">@(isNew ? "Create User" : "Save Changes")</button>
+                <a asp-action="Users" class="user-cancel-button">Cancel</a>
+            </div>
+        </form>
+    </section>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

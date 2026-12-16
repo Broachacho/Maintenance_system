@@ -1,0 +1,62 @@
+@model DwccWorkOrderSystem.ViewComponents.NotificationMenuViewModel
+<div class="notification-menu" data-notification-menu>
+    <button class="notification-trigger" type="button" aria-label="Notifications"
+            aria-haspopup="true" aria-expanded="false" aria-controls="notificationPopover"
+            data-notification-trigger>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
+        @if (Model.UnreadCount > 0)
+        {
+            <span class="notification-count">@Model.UnreadCount</span>
+        }
+    </button>
+    <section class="notification-popover" id="notificationPopover" hidden aria-label="Recent notifications">
+        <header class="notification-popover-header">
+            <h2>Notifications</h2>
+            <form asp-controller="Notifications" asp-action="MarkAllRead"
+                  asp-route-returnUrl="@(Context.Request.Path + Context.Request.QueryString)" method="post">
+                <button type="submit" disabled="@(Model.UnreadCount == 0)">Mark all as read</button>
+            </form>
+        </header>
+        <div class="notification-list">
+            @foreach (var notification in Model.Items)
+            {
+                var age = AppClock.Now - notification.CreatedAt;
+                var timeLabel = age.TotalSeconds < 60 ? "Just now"
+                    : age.TotalMinutes < 60 ? $"{(int)age.TotalMinutes} minutes ago"
+                    : age.TotalHours < 24 ? $"{(int)age.TotalHours} hours ago"
+                    : notification.CreatedAt.ToString("MMM d, yyyy");
+                <article class="notification-item @(notification.IsRead ? "" : "is-unread")">
+                    <div class="notification-item-heading">
+                        <span class="notification-read-state">
+                            @if (!notification.IsRead)
+                            {
+                                <i aria-hidden="true"></i>
+                                <span>Unread</span>
+                            }
+                            else
+                            {
+                                <span>Read</span>
+                            }
+                        </span>
+                        @if (notification.WorkOrderId.HasValue)
+                        {
+                            <form asp-controller="Notifications" asp-action="Open" asp-route-id="@notification.Id" method="post">
+                                <button type="submit">Open notification</button>
+                            </form>
+                        }
+                    </div>
+                    <strong class="notification-item-title">Work order update</strong>
+                    <p>@notification.Message</p>
+                    <time>@timeLabel</time>
+                </article>
+            }
+            @if (Model.Items.Count == 0)
+            {
+                <p class="notification-empty">You have no notifications.</p>
+            }
+        </div>
+        <footer class="notification-popover-footer">
+            <a asp-controller="Notifications" asp-action="Index">See all</a>
+        </footer>
+    </section>
+</div>

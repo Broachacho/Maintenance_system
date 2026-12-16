@@ -1,0 +1,214 @@
+@model FeedbackRatingsViewModel
+@{
+    ViewData["Title"] = "Feedback & Ratings";
+    var satisfaction = Model.AverageRating.HasValue
+        ? (int)Math.Round(Model.AverageRating.Value * 20)
+        : 0;
+    var filledStars = Model.AverageRating.HasValue
+        ? (int)Math.Round(Model.AverageRating.Value, MidpointRounding.AwayFromZero)
+        : 0;
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    var firstEntry = Model.TotalHistoryCount == 0 ? 0 : (Model.Page - 1) * 5 + 1;
+    var lastEntry = Math.Min(Model.Page * 5, Model.TotalHistoryCount);
+}
+
+<div class="admin-dashboard feedback-page">
+    <header class="admin-dashboard-heading">
+        <div>
+            <h1>Feedback &amp; Ratings</h1>
+            <p>Share your feedback on completed maintenance work orders.</p>
+        </div>
+    </header>
+
+    <section class="feedback-kpi-grid" aria-label="Feedback summary">
+        <article class="feedback-kpi-card">
+            <span class="feedback-kpi-label">Overall Rating</span>
+            <div class="feedback-overall-rating">
+                <strong>@(Model.AverageRating?.ToString("0.0") ?? "—")</strong>
+                @if (Model.AverageRating.HasValue)
+                {
+                    <span class="feedback-display-stars" aria-label="@filledStars out of 5 stars">
+                        @for (var star = 1; star <= 5; star++)
+                        {
+                            <span class="@(star <= filledStars ? "is-filled" : "")" aria-hidden="true">★</span>
+                        }
+                    </span>
+                }
+            </div>
+            <p>Based on @Model.FeedbackCount completed work order(s)</p>
+        </article>
+
+        <article class="feedback-kpi-card">
+            <span class="feedback-kpi-label">Pending Feedback</span>
+            <strong class="feedback-kpi-value">@Model.PendingFeedbackCount</strong>
+            <p>Completed work order(s) awaiting your rating</p>
+        </article>
+
+        <article class="feedback-kpi-card">
+            <span class="feedback-kpi-label">Service Satisfaction</span>
+            <div class="feedback-satisfaction-value">
+                <strong>@(Model.AverageRating.HasValue ? $"{satisfaction}%" : "—")</strong>
+                @if (Model.AverageRating.HasValue)
+                {
+                    <span class="feedback-satisfaction-track" aria-hidden="true">
+                        <span style="width: @satisfaction%"></span>
+                    </span>
+                }
+            </div>
+            <p>@(Model.AverageRating.HasValue ? "Calculated from your submitted ratings" : "No ratings submitted yet")</p>
+        </article>
+    </section>
+
+    @if (Model.PendingFeedback.Count > 0)
+    {
+        <section class="feedback-pending-section" id="pending-feedback">
+            <h2>Awaiting Your Rating</h2>
+            @foreach (var order in Model.PendingFeedback)
+            {
+                <article class="feedback-pending-card">
+                    <div class="feedback-pending-details">
+                        <strong>@order.Number — @order.Title</strong>
+                        <span>@order.Location, @order.RoomArea</span>
+                        <small>
+                            Completed @(order.CompletedAt?.ToString("MMM d, yyyy") ?? "date unavailable")
+                            &middot; Staff: @order.StaffName
+                        </small>
+                    </div>
+                    <form asp-action="Rate" asp-route-id="@order.WorkOrderId" method="post" class="feedback-submit-form">
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <fieldset class="feedback-rating-fieldset">
+                            <legend>Rate this service</legend>
+                            <div class="feedback-star-inputs">
+                                @for (var star = 5; star >= 1; star--)
+                                {
+                                    var inputId = $"feedback-{order.WorkOrderId}-{star}";
+                                    <input type="radio" id="@inputId" name="rating" value="@star" required />
+                                    <label for="@inputId" title="@star out of 5 stars">★</label>
+                                }
+                            </div>
+                            <small>Tap a star to rate</small>
+                        </fieldset>
+                        <textarea name="comment" maxlength="500" aria-label="Optional feedback comment"
+                                  placeholder="Write a quick comment about the repair (optional)..."></textarea>
+                        <button type="submit" class="admin-button admin-button-primary">Submit Feedback</button>
+                    </form>
+                </article>
+            }
+        </section>
+    }
+
+    <section class="admin-card feedback-history-card">
+        <div class="feedback-history-heading">
+            <h2>Completed Feedback History</h2>
+            <form asp-action="Feedback" method="get" class="feedback-filter-form">
+                <input type="search" name="search" value="@Model.Search"
+                       placeholder="Search requests..." aria-label="Search feedback history" />
+                <select name="rating" aria-label="Filter by rating">
+                    <option value="">All ratings</option>
+                    @for (var value = 5; value >= 1; value--)
+                    {
+                        <option value="@value" selected="@(Model.RatingFilter == value)">@value stars</option>
+                    }
+                </select>
+                <select name="sort" aria-label="Sort feedback by date">
+                    <option value="newest" selected="@(Model.SortOrder == "newest")">Newest first</option>
+                    <option value="oldest" selected="@(Model.SortOrder == "oldest")">Oldest first</option>
+                </select>
+                <button type="submit" class="admin-button admin-button-light">Apply</button>
+            </form>
+        </div>
+
+        <div class="table-container feedback-history-table-wrap">
+            <table class="table feedback-history-table">
+                <thead>
+                    <tr>
+                        <th scope="col">WO Number</th>
+                        <th scope="col">Title</th>
+                        <th scope="col">Completed</th>
+                        <th scope="col">Staff</th>
+                        <th scope="col">Rating</th>
+                        <th scope="col">Comment</th>
+                        <th scope="col">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var feedback in Model.FeedbackHistory)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@feedback.Number</td>
+                            <td>@feedback.Title</td>
+                            <td class="text-nowrap">@(feedback.CompletedAt?.ToString("MMM d, yyyy") ?? "—")</td>
+                            <td>@feedback.StaffName</td>
+                            <td>
+                                <span class="feedback-history-stars" aria-label="@feedback.Rating out of 5 stars">
+                                    @for (var star = 1; star <= 5; star++)
+                                    {
+                                        <span class="@(star <= feedback.Rating ? "is-filled" : "")" aria-hidden="true">★</span>
+                                    }
+                                </span>
+                            </td>
+                            <td class="feedback-comment-cell">@(string.IsNullOrWhiteSpace(feedback.Comment) ? "—" : feedback.Comment)</td>
+                            <td>
+                                <a class="admin-button admin-button-light feedback-job-slip-link"
+                                   asp-action="JobSlip" asp-route-id="@feedback.WorkOrderId">View Job Slip</a>
+                            </td>
+                        </tr>
+                    }
+                    @if (Model.FeedbackHistory.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="7" class="feedback-empty-row">
+                                @(Model.TotalHistoryCount == 0 && Model.Search == null && Model.RatingFilter == null
+                                    ? "No feedback submitted yet."
+                                    : "No feedback matches these filters.")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <footer class="feedback-history-footer">
+            <span>Showing @firstEntry to @lastEntry of @Model.TotalHistoryCount reviews</span>
+            @if (Model.TotalPages > 1)
+            {
+                <nav aria-label="Feedback history pages">
+                    <ul class="pagination request-pagination">
+                        <li class="page-item @(Model.Page <= 1 ? "disabled" : "")">
+                            @if (Model.Page <= 1)
+                            {
+                                <span class="page-link">Previous</span>
+                            }
+                            else
+                            {
+                                <a class="page-link" asp-action="Feedback" asp-route-page="@(Model.Page - 1)"
+                                   asp-route-search="@Model.Search" asp-route-rating="@Model.RatingFilter"
+                                   asp-route-sort="@Model.SortOrder">Previous</a>
+                            }
+                        </li>
+                        @for (var pageNumber = 1; pageNumber <= Model.TotalPages; pageNumber++)
+                        {
+                            <li class="page-item @(pageNumber == Model.Page ? "active" : "")">
+                                <a class="page-link" asp-action="Feedback" asp-route-page="@pageNumber"
+                                   asp-route-search="@Model.Search" asp-route-rating="@Model.RatingFilter"
+                                   asp-route-sort="@Model.SortOrder">@pageNumber</a>
+                            </li>
+                        }
+                        <li class="page-item @(Model.Page >= Model.TotalPages ? "disabled" : "")">
+                            @if (Model.Page >= Model.TotalPages)
+                            {
+                                <span class="page-link">Next</span>
+                            }
+                            else
+                            {
+                                <a class="page-link" asp-action="Feedback" asp-route-page="@(Model.Page + 1)"
+                                   asp-route-search="@Model.Search" asp-route-rating="@Model.RatingFilter"
+                                   asp-route-sort="@Model.SortOrder">Next</a>
+                            }
+                        </li>
+                    </ul>
+                </nav>
+            }
+        </footer>
+    </section>
+</div>

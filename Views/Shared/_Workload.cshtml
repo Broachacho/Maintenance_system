@@ -1,0 +1,15 @@
+@model List<StaffWorkload>
+<div class="neo-card">
+    <h2 class="h5 page-title">Open Workload per Staff Member</h2>
+    <div class="table-container">
+        <table class="table">
+            <thead><tr><th>Staff</th><th>Accepted</th><th>Ongoing</th><th>Total Open</th><th>Overdue</th></tr></thead>
+            <tbody>
+                @foreach (var s in Model)
+                {
+                    <tr><td>@s.Name</td><td>@s.Accepted</td><td>@s.Ongoing</td><td><strong>@s.Open</strong></td><td>@s.Overdue</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -1,0 +1,26 @@
+@model WorkOrderFormViewModel
+@{
+    ViewData["Title"] = "New Request";
+}
+<div class="admin-dashboard requester-create-page">
+    <div class="admin-dashboard-heading requester-create-heading">
+        <div>
+            <h1>New Request</h1>
+        </div>
+    </div>
+
+    <section class="request-form-card">
+        <h2>Submit New Maintenance Request</h2>
+        <p class="request-form-intro">Provide details about the facility issue so maintenance staff can assist promptly.</p>
+        <form asp-action="Create" method="post">
+            <partial name="_Form" model="Model" />
+            <div class="request-form-actions">
+                <a asp-action="Index" class="btn btn-soft">Cancel</a>
+                <button type="submit" class="btn btn-green">Submit Request</button>
+            </div>
+        </form>
+    </section>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

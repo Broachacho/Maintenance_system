@@ -1,0 +1,525 @@
+@model WorkOrder
+@{
+    ViewData["Title"] = Model.Number;
+    var me = User.ToCurrentUser();
+    var isOwner = me.Role == UserRole.Requester && Model.RequesterId == me.Id;
+    var isAssigned = me.Role == UserRole.Staff && Model.AssignedStaffId == me.Id;
+    ViewData["BodyClass"] = isOwner
+        ? "requester-work-order-details"
+        : me.Role == UserRole.Staff ? "staff-work-order-details"
+        : me.Role == UserRole.Admin ? "admin-work-order-details" : null;
+    var orderedHistory = Model.History.OrderBy(h => h.CreatedAt).ThenBy(h => h.Id).ToList();
+    var pendingHistory = orderedHistory.FirstOrDefault(h => h.Status == WorkOrderStatus.Pending);
+    var acceptedHistory = orderedHistory.FirstOrDefault(h => h.Status == WorkOrderStatus.Accepted);
+    var ongoingHistory = orderedHistory.FirstOrDefault(h => h.Status == WorkOrderStatus.Ongoing);
+    var completedHistory = orderedHistory.FirstOrDefault(h => h.Status == WorkOrderStatus.Completed);
+    var pendingStepClass = Model.Status == WorkOrderStatus.Pending
+        ? "is-current" : pendingHistory != null ? "is-complete" : "is-upcoming";
+    var acceptedStepClass = Model.Status == WorkOrderStatus.Accepted
+        ? "is-current" : acceptedHistory != null ? "is-complete" : "is-upcoming";
+    var ongoingStepClass = Model.Status == WorkOrderStatus.Ongoing
+        ? "is-current" : ongoingHistory != null ? "is-complete" : "is-upcoming";
+    var completedStepClass = Model.Status == WorkOrderStatus.Completed
+        ? "is-current" : completedHistory != null ? "is-complete" : "is-upcoming";
+    var completionRemarksError = TempData["CompletionRemarksError"] as string;
+    var completionHoursError = TempData["CompletionHoursError"] as string;
+    var completionMinutesError = TempData["CompletionMinutesError"] as string;
+    var completionDurationError = TempData["CompletionDurationError"] as string;
+    var completionRemarksValue = TempData["CompletionRemarksValue"] as string;
+    var completionHoursValue = TempData["CompletionHoursValue"] as string ?? "0";
+    var completionMinutesValue = TempData["CompletionMinutesValue"] as string ?? "0";
+}
+@if (isOwner)
+{
+    <section class="requester-work-order-page">
+        <div class="requester-work-order-heading">
+            <div class="requester-work-order-title">
+                <h1>@Model.Number: @Model.Title</h1>
+                <div class="requester-work-order-badges">
+                    <span class="requester-work-order-status status status-@Model.Status">@Model.Status</span>
+                    @if (Model.IsOverdue)
+                    {
+                        <span class="requester-work-order-status status status-overdue">Overdue</span>
+                    }
+                    <span class="requester-work-order-badge priority-@Model.Priority">@Model.Priority Priority</span>
+                    <span class="requester-work-order-badge">@Model.Category!.Name</span>
+                </div>
+            </div>
+            <div class="requester-work-order-actions">
+                <a asp-action="JobSlip" asp-route-id="@Model.Id" class="requester-detail-action action-print">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v7H7z" /><path d="M17 11h.01" /></svg>
+                    Print Job Slip
+                </a>
+                @if (Model.Status == WorkOrderStatus.Pending)
+                {
+                    <a asp-action="Edit" asp-route-id="@Model.Id" class="requester-detail-action action-edit">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L19 8.4 15.6 5 4.8 15.8 4 20Z" /></svg>
+                        Edit Request
+                    </a>
+                    <form asp-action="Cancel" asp-route-id="@Model.Id" method="post" data-confirm="Cancel this request?">
+                        <button type="submit" class="requester-detail-action action-cancel">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                            Cancel Request
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+
+        <div class="requester-work-order-grid">
+            <div class="requester-work-order-main-column">
+                <section class="requester-detail-card" aria-labelledby="request-details-heading">
+                    <h2 id="request-details-heading" class="requester-detail-card-title">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+                        Request Details
+                    </h2>
+                    <div class="requester-detail-list">
+                        <div class="requester-detail-row"><strong>Request Title</strong><span>@Model.Title</span></div>
+                        <div class="requester-detail-row"><strong>Problem Description</strong><span class="pre-line">@Model.Description</span></div>
+                        <div class="requester-detail-row">
+                            <strong>Category</strong>
+                            <span class="requester-detail-value">
+                                <span class="requester-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m20 13-7 7-9-9V4h7l9 9Z" /><circle cx="8" cy="8" r="1" /></svg></span>
+                                @Model.Category!.Name
+                            </span>
+                        </div>
+                        <div class="requester-detail-row">
+                            <strong>Location</strong>
+                            <span class="requester-detail-value">
+                                <span class="requester-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg></span>
+                                @Model.Location!.Name, @Model.RoomArea
+                            </span>
+                        </div>
+                        <div class="requester-detail-row"><strong>Priority</strong><span><span class="requester-work-order-badge priority-@Model.Priority">@Model.Priority</span></span></div>
+                        <div class="requester-detail-row">
+                            <strong>Submitted By</strong>
+                            <span class="requester-detail-value">
+                                <span class="requester-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3" /><path d="M5 20v-1a7 7 0 0 1 14 0v1" /></svg></span>
+                                @Model.Requester!.FullName (Requester)
+                            </span>
+                        </div>
+                        <div class="requester-detail-row">
+                            <strong>Date Submitted</strong>
+                            <span class="requester-detail-value">
+                                <span class="requester-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg></span>
+                                @Model.RequestedAt.ToString("MMM d, yyyy h:mm tt")
+                            </span>
+                        </div>
+                        <div class="requester-detail-row">
+                            <strong>Assigned Staff</strong>
+                            <span>
+                                @if (Model.AssignedStaff == null)
+                                {
+                                    <span>Not yet accepted</span>
+                                    <small class="requester-detail-subtext">Awaiting Maintenance Staff Assignment</small>
+                                }
+                                else
+                                {
+                                    @Model.AssignedStaff.FullName
+                                }
+                            </span>
+                        </div>
+                        <div class="requester-detail-row">
+                            <strong>Target Completion Date</strong>
+                            <span>
+                                @if (Model.TargetDate.HasValue)
+                                {
+                                    @Model.TargetDate.Value.ToString("MMM d, yyyy")
+                                }
+                                else if (Model.Status == WorkOrderStatus.Pending)
+                                {
+                                    <span class="requester-work-order-badge">Pending acceptance</span>
+                                }
+                                else
+                                {
+                                    <span>Not set</span>
+                                }
+                            </span>
+                        </div>
+                        @if (Model.Status == WorkOrderStatus.Completed)
+                        {
+                            <div class="requester-detail-row"><strong>Completed</strong><span>@Model.CompletedAt?.ToString("MMM d, yyyy h:mm tt")</span></div>
+                            <div class="requester-detail-row"><strong>Hours Spent</strong><span>@($"{Model.HoursSpent:0.##}") hours</span></div>
+                            <div class="requester-detail-row"><strong>Completion Remarks</strong><span class="pre-line">@Model.CompletionRemarks</span></div>
+                        }
+                    </div>
+                </section>
+
+                @if (Model.Feedback != null)
+                {
+                    <section class="requester-detail-card requester-detail-feedback">
+                        <h2 class="requester-detail-card-title">Your Feedback</h2>
+                        <strong class="requester-feedback-rating">@Model.Feedback.Rating / 5</strong>
+                        <p class="pre-line mb-0">@Model.Feedback.Comment</p>
+                    </section>
+                }
+                else if (Model.Status == WorkOrderStatus.Completed)
+                {
+                    <section class="requester-detail-card requester-detail-feedback" id="feedback">
+                        <h2 class="requester-detail-card-title">Rate this Work</h2>
+                        <form asp-action="Rate" asp-route-id="@Model.Id" method="post">
+                            <label for="rating" class="form-label">Rating</label>
+                            <select id="rating" name="rating" class="form-select mb-3" required>
+                                <option value="">Select</option>
+                                <option value="5">5 - Excellent</option>
+                                <option value="4">4 - Good</option>
+                                <option value="3">3 - Fair</option>
+                                <option value="2">2 - Poor</option>
+                                <option value="1">1 - Very poor</option>
+                            </select>
+                            <label for="comment" class="form-label">Comment (optional)</label>
+                            <textarea id="comment" name="comment" class="form-control mb-3" maxlength="500"></textarea>
+                            <button type="submit" class="btn btn-green">Submit Feedback</button>
+                        </form>
+                    </section>
+                }
+            </div>
+
+            <div class="requester-work-order-side-column">
+                <section class="requester-detail-card requester-timeline-card" aria-labelledby="request-timeline-heading">
+                    <h2 id="request-timeline-heading" class="requester-detail-card-title">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2" /></svg>
+                        Status History &amp; Timeline
+                    </h2>
+                    <ol class="requester-status-timeline">
+                        <li class="@pendingStepClass">
+                            <span class="requester-timeline-dot" aria-hidden="true"></span>
+                            <div>
+                                <strong>Pending Acceptance</strong>
+                                @if (Model.Status == WorkOrderStatus.Pending)
+                                {
+                                    <p>Waiting for maintenance staff to review and accept the request.</p>
+                                }
+                                else if (pendingHistory != null)
+                                {
+                                    <p>@pendingHistory.Note</p>
+                                }
+                                @if (pendingHistory != null)
+                                {
+                                    <small>@pendingHistory.CreatedAt.ToString("MMM d, yyyy h:mm tt") by @pendingHistory.UserName</small>
+                                }
+                            </div>
+                        </li>
+                        <li class="@acceptedStepClass">
+                            <span class="requester-timeline-dot" aria-hidden="true"></span>
+                            <div>
+                                <strong>Work Order Accepted</strong>
+                                @if (acceptedHistory != null)
+                                {
+                                    <p>@acceptedHistory.Note</p>
+                                    <small>@acceptedHistory.CreatedAt.ToString("MMM d, yyyy h:mm tt") by @acceptedHistory.UserName</small>
+                                }
+                                else
+                                {
+                                    <p>Staff assignment pending</p>
+                                }
+                            </div>
+                        </li>
+                        <li class="@ongoingStepClass">
+                            <span class="requester-timeline-dot" aria-hidden="true"></span>
+                            <div>
+                                <strong>Ongoing / In Progress</strong>
+                                @if (ongoingHistory != null)
+                                {
+                                    <p>@ongoingHistory.Note</p>
+                                    <small>@ongoingHistory.CreatedAt.ToString("MMM d, yyyy h:mm tt") by @ongoingHistory.UserName</small>
+                                }
+                                else
+                                {
+                                    <p>Repair starts</p>
+                                }
+                            </div>
+                        </li>
+                        <li class="@completedStepClass">
+                            <span class="requester-timeline-dot" aria-hidden="true"></span>
+                            <div>
+                                <strong>Completed</strong>
+                                @if (completedHistory != null)
+                                {
+                                    <p>@completedHistory.Note</p>
+                                    <small>@completedHistory.CreatedAt.ToString("MMM d, yyyy h:mm tt") by @completedHistory.UserName</small>
+                                }
+                                else
+                                {
+                                    <p>Staff remarks &amp; feedback rating</p>
+                                }
+                            </div>
+                        </li>
+                        @if (Model.Status == WorkOrderStatus.Cancelled)
+                        {
+                            <li class="is-cancelled">
+                                <span class="requester-timeline-dot" aria-hidden="true"></span>
+                                <div><strong>Request Cancelled</strong><p>@Model.CancelledAt?.ToString("MMM d, yyyy h:mm tt")</p></div>
+                            </li>
+                        }
+                    </ol>
+                </section>
+
+                <section class="requester-detail-card requester-activity-card" aria-labelledby="request-activity-heading">
+                    <h2 id="request-activity-heading" class="requester-detail-card-title">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V2h6v2M9 10h6M9 14h6" /></svg>
+                        Activity &amp; Notes / Next Steps
+                    </h2>
+                    <div class="requester-next-steps">
+                        <strong>Next Steps:</strong>
+                        @if (Model.Status == WorkOrderStatus.Pending)
+                        {
+                            <span>Maintenance personnel will review this work order soon. You can edit or cancel this request as long as it remains Pending.</span>
+                        }
+                        else if (Model.Status == WorkOrderStatus.Accepted)
+                        {
+                            <span>@(Model.AssignedStaff?.FullName ?? "Assigned maintenance staff") will begin work before the target completion date.</span>
+                        }
+                        else if (Model.Status == WorkOrderStatus.Ongoing)
+                        {
+                            <span>Maintenance staff are working on your request. You will be notified when it is completed.</span>
+                        }
+                        else if (Model.Status == WorkOrderStatus.Completed)
+                        {
+                            <span>Your request is complete. Review the completion remarks and leave a rating to share your feedback.</span>
+                        }
+                        else
+                        {
+                            <span>This request was cancelled and will not be processed.</span>
+                        }
+                    </div>
+                    <div class="requester-activity-list">
+                        @foreach (var activity in orderedHistory.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.Id))
+                        {
+                            <article class="requester-activity-item">
+                                <strong>@activity.Status</strong>
+                                <p class="pre-line">@activity.Note</p>
+                                <small>@activity.CreatedAt.ToString("MMM d, yyyy h:mm tt") by @activity.UserName</small>
+                            </article>
+                        }
+                    </div>
+                </section>
+            </div>
+        </div>
+    </section>
+}
+else if (me.Role == UserRole.Admin)
+{
+    <section class="admin-work-order-detail-page">
+        <a asp-action="Index" class="admin-work-order-back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6M9 12h12" /></svg>
+            Back to Work Orders
+        </a>
+
+        <div class="admin-work-order-detail-heading">
+            <div class="admin-work-order-detail-title">
+                <h1>@Model.Number: @Model.Title</h1>
+                <div class="admin-work-order-detail-badges">
+                    <span class="status status-@Model.Status">@Model.Status</span>
+                    @if (Model.IsOverdue)
+                    {
+                        <span class="status status-overdue">Overdue</span>
+                    }
+                    <span class="admin-work-order-priority priority-@Model.Priority">@Model.Priority Priority</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="admin-work-order-detail-grid">
+            <section class="admin-work-order-detail-card" aria-labelledby="admin-work-order-info">
+                <h2 id="admin-work-order-info">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H5V3h2Z" /><path d="M14 3v6h5M8 13h8M8 17h8" /></svg>
+                    Work Order Details
+                </h2>
+                <dl class="admin-work-order-detail-list">
+                    <div><dt>Problem</dt><dd class="pre-line">@Model.Description</dd></div>
+                    <div><dt>Category</dt><dd>@Model.Category!.Name</dd></div>
+                    <div><dt>Location</dt><dd>@Model.Location!.Name, @Model.RoomArea</dd></div>
+                    <div><dt>Priority</dt><dd><span class="admin-work-order-priority priority-@Model.Priority">@Model.Priority</span></dd></div>
+                    <div><dt>Requester</dt><dd>@Model.Requester!.FullName</dd></div>
+                    <div><dt>Request Date</dt><dd>@Model.RequestedAt.ToString("MMM d, yyyy h:mm tt")</dd></div>
+                    <div><dt>Assigned Staff</dt><dd>@(Model.AssignedStaff?.FullName ?? "Not yet accepted")</dd></div>
+                    <div><dt>Target Date</dt><dd>@(Model.TargetDate?.ToString("MMM d, yyyy") ?? "Not set")</dd></div>
+                    @if (Model.Status == WorkOrderStatus.Completed)
+                    {
+                        <div><dt>Completed</dt><dd>@Model.CompletedAt?.ToString("MMM d, yyyy h:mm tt")</dd></div>
+                        <div><dt>Hours Spent</dt><dd>@($"{Model.HoursSpent:0.##}")</dd></div>
+                        <div><dt>Completion Remarks</dt><dd class="pre-line">@Model.CompletionRemarks</dd></div>
+                    }
+                </dl>
+            </section>
+
+            <section class="admin-work-order-detail-card admin-work-order-history" aria-labelledby="admin-work-order-history">
+                <h2 id="admin-work-order-history">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2" /></svg>
+                    Status History
+                </h2>
+                <ol>
+                    @foreach (var history in orderedHistory.OrderByDescending(item => item.CreatedAt).ThenByDescending(item => item.Id))
+                    {
+                        <li>
+                            <span class="admin-history-marker" aria-hidden="true"></span>
+                            <div class="admin-history-content">
+                                <span class="status status-@history.Status">@history.Status</span>
+                                <p class="pre-line">@history.Note</p>
+                                <small>@history.UserName <span aria-hidden="true">·</span> @history.CreatedAt.ToString("MMM d, yyyy h:mm tt")</small>
+                            </div>
+                        </li>
+                    }
+                </ol>
+            </section>
+        </div>
+    </section>
+}
+else
+{
+    <section class="requester-work-order-page">
+        <div class="requester-work-order-heading">
+            <div class="requester-work-order-title">
+                <h1>@Model.Number: @Model.Title</h1>
+                <div class="requester-work-order-badges">
+                    <span class="requester-work-order-status status status-@Model.Status">@Model.Status</span>
+                    @if (Model.IsOverdue)
+                    {
+                        <span class="requester-work-order-status status status-overdue">Overdue</span>
+                    }
+                    <span class="requester-work-order-badge priority-@Model.Priority">@Model.Priority Priority</span>
+                    <span class="requester-work-order-badge">@Model.Category!.Name</span>
+                </div>
+            </div>
+            <div class="requester-work-order-actions">
+                <a asp-action="JobSlip" asp-route-id="@Model.Id" class="requester-detail-action action-print">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v7H7z" /><path d="M17 11h.01" /></svg>
+                    Print Job Slip
+                </a>
+            </div>
+        </div>
+
+        <div class="requester-work-order-grid">
+            <div class="requester-work-order-main-column">
+                <section class="requester-detail-card" aria-labelledby="staff-request-details-heading">
+                    <h2 id="staff-request-details-heading" class="requester-detail-card-title">Request Details</h2>
+                    <div class="requester-detail-list">
+                        <div class="requester-detail-row"><strong>Request Title</strong><span>@Model.Title</span></div>
+                        <div class="requester-detail-row"><strong>Problem Description</strong><span class="pre-line">@Model.Description</span></div>
+                        <div class="requester-detail-row"><strong>Category</strong><span>@Model.Category!.Name</span></div>
+                        <div class="requester-detail-row"><strong>Location</strong><span>@Model.Location!.Name, @Model.RoomArea</span></div>
+                        <div class="requester-detail-row"><strong>Priority</strong><span class="requester-work-order-badge priority-@Model.Priority">@Model.Priority</span></div>
+                        <div class="requester-detail-row"><strong>Requester</strong><span>@Model.Requester!.FullName</span></div>
+                        <div class="requester-detail-row"><strong>Request Date</strong><span>@Model.RequestedAt.ToString("MMM d, yyyy h:mm tt")</span></div>
+                        <div class="requester-detail-row"><strong>Assigned Staff</strong><span>@(Model.AssignedStaff?.FullName ?? "Not yet accepted")</span></div>
+                        <div class="requester-detail-row"><strong>Target Completion Date</strong><span>@(Model.TargetDate?.ToString("MMM d, yyyy") ?? "Not set")</span></div>
+                        @if (Model.Status == WorkOrderStatus.Completed)
+                        {
+                            <div class="requester-detail-row"><strong>Completed</strong><span>@Model.CompletedAt?.ToString("MMM d, yyyy h:mm tt")</span></div>
+                            <div class="requester-detail-row"><strong>Hours Spent</strong><span>@($"{Model.HoursSpent:0.##}") hours</span></div>
+                            <div class="requester-detail-row"><strong>Completion Remarks</strong><span class="pre-line">@Model.CompletionRemarks</span></div>
+                        }
+                    </div>
+                </section>
+
+                @if (me.Role == UserRole.Staff && Model.Status == WorkOrderStatus.Pending)
+                {
+                    <section class="requester-detail-card">
+                        <h2 class="requester-detail-card-title">Accept this Request</h2>
+                        <form asp-action="Accept" asp-route-id="@Model.Id" method="post">
+                            <label for="targetDate" class="form-label">Target completion date</label>
+                            <input type="date" id="targetDate" name="targetDate" class="form-control mb-3" required
+                                   min="@AppClock.Today.ToString("yyyy-MM-dd")" />
+                            <label for="remarks" class="form-label">Remarks (optional)</label>
+                            <textarea id="remarks" name="remarks" class="form-control mb-3" maxlength="500"></textarea>
+                            <button type="submit" class="btn btn-green">Accept Work Order</button>
+                        </form>
+                    </section>
+                }
+
+                @if (isAssigned && Model.Status == WorkOrderStatus.Accepted)
+                {
+                    <section class="requester-detail-card">
+                        <div class="d-flex flex-wrap gap-2">
+                            <a asp-controller="Home" asp-action="Index" class="btn btn-soft">Return to Dashboard</a>
+                            <form asp-action="Start" asp-route-id="@Model.Id" method="post">
+                                <button type="submit" class="btn btn-green">Start Job</button>
+                            </form>
+                        </div>
+                    </section>
+                }
+
+                @if (isAssigned && Model.Status == WorkOrderStatus.Ongoing)
+                {
+                    <section class="requester-detail-card">
+                        <h2 class="requester-detail-card-title">Post a Progress Note</h2>
+                        <form asp-action="Progress" asp-route-id="@Model.Id" method="post">
+                            <textarea name="note" class="form-control mb-2" maxlength="500" required aria-label="Progress note"></textarea>
+                            <button type="submit" class="btn btn-soft">Post Note</button>
+                        </form>
+                    </section>
+                    <section class="requester-detail-card">
+                        <h2 class="requester-detail-card-title">Complete this Job</h2>
+                        <form asp-action="Complete" asp-route-id="@Model.Id" method="post" novalidate>
+                            <div class="mb-3">
+                                <label for="completionRemarks" class="form-label">Completion remarks</label>
+                                <textarea id="completionRemarks" name="remarks" class="form-control" maxlength="900" required
+                                          aria-invalid="@(completionRemarksError != null ? "true" : "false")"
+                                          aria-describedby="@(completionRemarksError == null ? null : "completionRemarksError")">@completionRemarksValue</textarea>
+                                @if (completionRemarksError != null)
+                                {
+                                    <span id="completionRemarksError" class="completion-field-error" role="alert">@completionRemarksError</span>
+                                }
+                            </div>
+                            <div class="row g-2 mb-3">
+                                <div class="col-sm-6">
+                                    <label for="hours" class="form-label">Hours</label>
+                                    <input type="number" id="hours" name="hours" class="form-control"
+                                           min="0" max="1000" step="1" value="@completionHoursValue" required inputmode="numeric"
+                                           aria-invalid="@(completionHoursError != null || completionDurationError != null ? "true" : "false")"
+                                           aria-describedby="@(completionHoursError == null && completionDurationError == null ? null : completionHoursError != null ? "completionHoursError" : "completionDurationError")" />
+                                    @if (completionHoursError != null)
+                                    {
+                                        <span id="completionHoursError" class="completion-field-error" role="alert">@completionHoursError</span>
+                                    }
+                                </div>
+                                <div class="col-sm-6">
+                                    <label for="minutes" class="form-label">Minutes</label>
+                                    <input type="number" id="minutes" name="minutes" class="form-control"
+                                           min="0" max="59" step="1" value="@completionMinutesValue" required inputmode="numeric"
+                                           aria-invalid="@(completionMinutesError != null || completionDurationError != null ? "true" : "false")"
+                                           aria-describedby="@(completionMinutesError == null && completionDurationError == null ? null : completionMinutesError != null ? "completionMinutesError" : "completionDurationError")" />
+                                    @if (completionMinutesError != null)
+                                    {
+                                        <span id="completionMinutesError" class="completion-field-error" role="alert">@completionMinutesError</span>
+                                    }
+                                </div>
+                            </div>
+                            @if (completionDurationError != null)
+                            {
+                                <span id="completionDurationError" class="completion-field-error" role="alert">@completionDurationError</span>
+                            }
+                            <button type="submit" class="btn btn-green">Mark as Completed</button>
+                        </form>
+                    </section>
+                }
+
+                @if (Model.Feedback != null)
+                {
+                    <section class="requester-detail-card">
+                        <h2 class="requester-detail-card-title">Requester Feedback</h2>
+                        <strong class="requester-feedback-rating">@Model.Feedback.Rating / 5</strong>
+                        <p class="pre-line mb-0">@Model.Feedback.Comment</p>
+                    </section>
+                }
+            </div>
+
+            <div class="requester-work-order-side-column">
+                <section class="requester-detail-card" aria-labelledby="staff-status-history-heading">
+                    <h2 id="staff-status-history-heading" class="requester-detail-card-title">Status History</h2>
+                    <div class="requester-activity-list">
+                        @foreach (var history in Model.History.OrderByDescending(h => h.CreatedAt).ThenByDescending(h => h.Id))
+                        {
+                            <article class="requester-activity-item">
+                                <strong>@history.Status</strong>
+                                <p class="pre-line">@history.Note</p>
+                                <small>@history.UserName, @history.CreatedAt.ToString("MMM d, yyyy h:mm tt")</small>
+                            </article>
+                        }
+                    </div>
+                </section>
+            </div>
+        </div>
+    </section>
+}

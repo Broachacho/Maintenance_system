@@ -1,0 +1,122 @@
+@model LookupPageViewModel
+@{
+    ViewData["Title"] = "Work Categories";
+}
+
+<section class="categories-page">
+    <header class="categories-heading">
+        <h1>Work Categories</h1>
+        <p>Manage maintenance job categories, task classifications, and request routing across campus.</p>
+    </header>
+
+    <section class="category-add-card" aria-labelledby="add-category-heading">
+        <h2 id="add-category-heading">Add New Category</h2>
+        <form asp-action="@Model.SaveAction" method="post" class="category-add-form">
+            <input type="hidden" name="id" value="0" />
+            <input type="text" name="name" maxlength="100" required
+                   placeholder="Enter category name (e.g., HVAC &amp; Cooling, Plumbing, Carpentry)"
+                   aria-label="New category name" />
+            <label class="category-checkbox">
+                <input type="checkbox" name="isActive" value="true" checked />
+                <span>Active for new requests</span>
+            </label>
+            <button type="submit" class="category-add-button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                Add Category
+            </button>
+        </form>
+    </section>
+
+    <section class="category-manage-card" aria-labelledby="manage-categories-heading">
+        <div class="category-manage-heading">
+            <div>
+                <h2 id="manage-categories-heading">Manage Work Categories</h2>
+                <p>Untick “Active” to hide an item from new requests. Old records will preserve it. &middot; @Model.Rows.Count Total Categories</p>
+            </div>
+            <label class="category-filter">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
+                <input type="search" placeholder="Filter categories..." aria-label="Filter categories"
+                       data-category-filter />
+            </label>
+        </div>
+
+        <div class="category-table-scroll">
+            <table class="category-table">
+                <colgroup>
+                    <col style="width: 25%" />
+                    <col style="width: 21%" />
+                    <col style="width: 11%" />
+                    <col style="width: 16%" />
+                    <col style="width: 12%" />
+                    <col style="width: 15%" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th>Category Name</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Active for Requests</th>
+                        <th>Last Updated</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr data-category-row data-category-name="@row.Name.ToLowerInvariant()">
+                            <td>
+                                <input type="text" name="name" value="@row.Name" maxlength="100" required
+                                       class="category-name-input" aria-label="Category name"
+                                       form="category-form-@row.Id" readonly />
+                            </td>
+                            <td>@row.Type</td>
+                            <td>
+                                <span class="category-status @(row.IsActive ? "is-active" : "is-inactive")">
+                                    <i aria-hidden="true"></i><span>@(row.IsActive ? "Active" : "Inactive")</span>
+                                </span>
+                            </td>
+                            <td>
+                                <label class="category-checkbox category-table-checkbox">
+                                    <input type="checkbox" name="isActive" value="true" checked="@row.IsActive"
+                                           form="category-form-@row.Id" disabled />
+                                    <span>@(row.IsActive ? "Active" : "Inactive")</span>
+                                </label>
+                            </td>
+                            <td class="category-updated">
+                                @if (row.UpdatedAt.HasValue)
+                                {
+                                    @row.UpdatedAt.Value.ToString("MMM d, yyyy")
+                                }
+                                else
+                                {
+                                    <span>&mdash;</span>
+                                }
+                            </td>
+                            <td>
+                                <form asp-action="@Model.SaveAction" method="post" id="category-form-@row.Id"
+                                      class="category-row-actions">
+                                    <input type="hidden" name="id" value="@row.Id" />
+                                    <button type="button" class="category-edit-button" data-category-edit>Edit</button>
+                                    <button type="submit" class="category-save-button" data-category-save disabled>Save</button>
+                                    <button type="button" class="category-cancel-button" data-category-cancel hidden>Cancel</button>
+                                </form>
+                                <form asp-action="DeleteCategory" method="post" class="category-delete-form"
+                                      data-confirm="Delete this category? This cannot be undone.">
+                                    <input type="hidden" name="id" value="@row.Id" />
+                                    <button type="submit" class="category-delete-button">Delete</button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr><td colspan="6" class="category-empty-state">No categories have been added.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <footer class="category-table-footer">
+            <span data-category-count>Showing @Model.Rows.Count of @Model.Rows.Count categories</span>
+        </footer>
+    </section>
+</section>

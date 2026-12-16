@@ -1,0 +1,134 @@
+@model AuditLogViewModel
+@{
+    ViewData["Title"] = "Audit Logs";
+    var firstEntry = Model.TotalCount == 0 ? 0 : (Model.Page - 1) * 10 + 1;
+    var lastEntry = Math.Min(Model.Page * 10, Model.TotalCount);
+    string ActionClass(string action)
+    {
+        if (action.StartsWith("Login", StringComparison.OrdinalIgnoreCase)) return "login";
+        if (action.StartsWith("Logout", StringComparison.OrdinalIgnoreCase)) return "logout";
+        if (action.StartsWith("Export", StringComparison.OrdinalIgnoreCase)) return "export";
+        if (action.Contains("work order", StringComparison.OrdinalIgnoreCase)) return "work-order";
+        return "admin";
+    }
+}
+
+<section class="audit-logs-page">
+    <header class="audit-logs-heading">
+        <h1>Audit Logs</h1>
+        <p>A complete record of system actions, authentication events, and administrative changes.</p>
+    </header>
+
+    <form asp-action="AuditLogs" method="get" class="audit-filter-form">
+        <label class="audit-search-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
+            <input type="search" name="search" value="@Model.Search"
+                   placeholder="Search user, action, or details..." aria-label="Search audit logs" />
+        </label>
+        <select name="userId" class="form-select" aria-label="Filter by user">
+            <option value="">All Users</option>
+            @foreach (var user in Model.Users)
+            {
+                <option value="@user.Id" selected="@(Model.UserId == user.Id)">@user.Name</option>
+            }
+        </select>
+        <select name="actionName" class="form-select" aria-label="Filter by action">
+            <option value="">All Actions</option>
+            @foreach (var action in Model.Actions)
+            {
+                <option value="@action" selected="@(Model.ActionName == action)">@action</option>
+            }
+        </select>
+        <label class="audit-date-filter">
+            <span>From date</span>
+            <input type="date" name="fromDate" value="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                   class="form-control" aria-label="From date" />
+        </label>
+        <label class="audit-date-filter">
+            <span>To date</span>
+            <input type="date" name="toDate" value="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                   class="form-control" aria-label="To date" />
+        </label>
+        <button type="submit" class="audit-search-button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
+            Apply
+        </button>
+        <a asp-action="AuditLogs" class="audit-clear-link">Clear</a>
+        <a asp-action="ExportAuditLogs" asp-route-search="@Model.Search" asp-route-userId="@Model.UserId"
+           asp-route-actionName="@Model.ActionName"
+           asp-route-fromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+           asp-route-toDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+           class="audit-export-button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></svg>
+            Export Log
+        </a>
+    </form>
+    @if (Model.DateError != null)
+    {
+        <div class="alert alert-danger" role="alert">@Model.DateError</div>
+    }
+
+    <section class="audit-log-card" aria-label="System audit log">
+        <div class="audit-log-card-heading">
+            <h2>System Logs <span>&middot;</span> @Model.TotalCount entries shown</h2>
+        </div>
+        <div class="audit-table-scroll">
+            <table class="audit-table">
+                <thead>
+                    <tr>
+                        <th>Timestamp</th>
+                        <th>User &amp; Role</th>
+                        <th>Action</th>
+                        <th>Details / Event Description</th>
+                        <th>IP Address</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var entry in Model.Items)
+                    {
+                        var actor = entry.UserId.HasValue
+                            ? Model.Users.FirstOrDefault(user => user.Id == entry.UserId.Value)
+                            : null;
+                        var initials = string.Concat(entry.UserName.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                            .Take(2).Select(part => char.ToUpperInvariant(part[0])));
+                        <tr>
+                            <td class="audit-timestamp">@entry.CreatedAt.ToString("MMM d, yyyy, hh:mm:ss tt")</td>
+                            <td>
+                                <div class="audit-user-cell">
+                                    <span class="audit-user-avatar" aria-hidden="true">@initials</span>
+                                    <span><strong>@entry.UserName</strong><small>@(actor?.Role.ToString().ToLowerInvariant() ?? "system")</small></span>
+                                </div>
+                            </td>
+                            <td><span class="audit-action-badge action-@ActionClass(entry.Action)">@entry.Action</span></td>
+                            <td class="audit-details">@entry.Details</td>
+                            <td class="audit-ip-address">@(entry.IpAddress ?? "—")</td>
+                        </tr>
+                    }
+                    @if (Model.Items.Count == 0)
+                    {
+                        <tr><td colspan="5" class="audit-empty-state">No audit log entries match these filters.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <footer class="audit-log-footer">
+            <span>Showing @firstEntry-@lastEntry of @Model.TotalCount log entries</span>
+            <span class="audit-live-indicator"><i aria-hidden="true"></i>Real-time tracking active</span>
+            <nav class="audit-pagination" aria-label="Audit log pages">
+                <a asp-action="AuditLogs" asp-route-search="@Model.Search" asp-route-userId="@Model.UserId"
+                   asp-route-actionName="@Model.ActionName"
+                   asp-route-fromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-toDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-page="@(Model.Page - 1)" class="@(Model.Page <= 1 ? "is-disabled" : "")"
+                   aria-label="Previous page">&lsaquo;</a>
+                <span>Page @Model.Page of @Model.TotalPages</span>
+                <a asp-action="AuditLogs" asp-route-search="@Model.Search" asp-route-userId="@Model.UserId"
+                   asp-route-actionName="@Model.ActionName"
+                   asp-route-fromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-toDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-page="@(Model.Page + 1)" class="@(Model.Page >= Model.TotalPages ? "is-disabled" : "")"
+                   aria-label="Next page">&rsaquo;</a>
+            </nav>
+        </footer>
+    </section>
+</section>

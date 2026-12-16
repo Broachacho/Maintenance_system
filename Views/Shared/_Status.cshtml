@@ -1,0 +1,6 @@
+@model WorkOrder
+<span class="status status-@Model.Status">@Model.Status</span>
+@if (Model.IsOverdue)
+{
+    <span class="status status-overdue">Overdue</span>
+}

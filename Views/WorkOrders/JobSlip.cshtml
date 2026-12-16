@@ -1,0 +1,48 @@
+@model WorkOrder
+@{
+    ViewData["Title"] = "Job Slip " + Model.Number;
+}
+<div class="no-print mb-3">
+    <button type="button" class="btn btn-green" data-print>Print job slip</button>
+    <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-soft ms-2">Back to work order</a>
+</div>
+<article class="neo-card job-slip">
+    <header class="job-slip-header">
+        <p class="job-slip-eyebrow">DWCC Maintenance Department</p>
+        <h1>Work Order Job Slip</h1>
+        <div class="job-slip-summary">
+            <span>@Model.Number</span>
+            <span class="job-slip-status">@Model.Status</span>
+        </div>
+    </header>
+
+    <div class="job-slip-table-wrap">
+        <table class="table job-slip-table">
+            <tbody>
+                <tr>
+                    <th scope="row">Requester</th><td>@Model.Requester!.FullName</td>
+                    <th scope="row">Request date</th><td>@Model.RequestedAt.ToString("MMM d, yyyy")</td>
+                </tr>
+                <tr>
+                    <th scope="row">Category</th><td>@Model.Category!.Name</td>
+                    <th scope="row">Priority</th><td>@Model.Priority</td>
+                </tr>
+                <tr>
+                    <th scope="row">Location</th><td>@Model.Location!.Name</td>
+                    <th scope="row">Room/Area</th><td>@Model.RoomArea</td>
+                </tr>
+                <tr>
+                    <th scope="row">Assigned staff</th><td>@(Model.AssignedStaff?.FullName ?? "Not assigned")</td>
+                    <th scope="row">Target date</th><td>@(Model.TargetDate?.ToString("MMM d, yyyy") ?? "Not set")</td>
+                </tr>
+                <tr><th scope="row">Title</th><td colspan="3">@Model.Title</td></tr>
+                <tr><th scope="row">Problem description</th><td colspan="3" class="pre-line">@Model.Description</td></tr>
+                <tr><th scope="row">Completion remarks</th><td colspan="3" class="pre-line job-slip-remarks">@(string.IsNullOrWhiteSpace(Model.CompletionRemarks) ? "No completion remarks" : Model.CompletionRemarks)</td></tr>
+                <tr>
+                    <th scope="row">Date completed</th><td>@(Model.CompletedAt?.ToString("MMM d, yyyy") ?? "—")</td>
+                    <th scope="row">Hours spent</th><td>@($"{Model.HoursSpent:0.##}")</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</article>

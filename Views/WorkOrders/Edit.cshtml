@@ -1,0 +1,44 @@
+@model WorkOrderFormViewModel
+@{
+    ViewData["Title"] = "Edit Maintenance Request";
+    ViewData["BodyClass"] = "requester-edit-work-order";
+    ViewData["WorkOrderId"] = Model.Id;
+    ViewData["WorkOrderNumber"] = Model.WorkOrderNumber;
+}
+
+<div class="requester-edit-page">
+    <header class="requester-edit-heading">
+        <h1>
+            Edit Maintenance Request
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5 5 5M4 20l4.2-.8L19 8.4 15.6 5 4.8 15.8 4 20Z" /></svg>
+        </h1>
+        <p>Modify your submitted maintenance request details below. You can update this request while it is still Pending.</p>
+    </header>
+
+    <div class="edit-request-status-note" role="status">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+        <span>Editing <strong>@Model.WorkOrderNumber</strong> &middot; Status: Pending Review</span>
+    </div>
+
+    <section class="request-form-card edit-request-form-card">
+        <form asp-action="Edit" asp-route-id="@Model.Id" method="post">
+            <input type="hidden" asp-for="Id" />
+            <input type="hidden" asp-for="Version" />
+            <partial name="_Form" model="Model" />
+            <div class="request-form-actions edit-request-actions">
+                <button type="submit" class="btn btn-green">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /><circle cx="12" cy="12" r="9" /></svg>
+                    Save Changes
+                </button>
+                <a asp-action="Details" asp-route-id="@Model.Id" class="btn edit-request-cancel">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 18-6-6 6-6" /></svg>
+                    Cancel
+                </a>
+            </div>
+        </form>
+    </section>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

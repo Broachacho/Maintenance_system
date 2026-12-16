@@ -1,0 +1,31 @@
+@model LookupPageViewModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+<h1 class="h3 page-title mb-3">@Model.Title</h1>
+<div class="neo-card">
+    <form asp-action="@Model.SaveAction" method="post" class="row g-2">
+        <input type="hidden" name="id" value="0" />
+        <div class="col-md-10">
+            <input type="text" name="name" class="form-control" maxlength="100" required
+                   placeholder="New name" aria-label="New name" />
+        </div>
+        <div class="col-md-2 d-grid"><button type="submit" class="btn btn-green">Add</button></div>
+    </form>
+</div>
+<div class="neo-card">
+    <p class="page-subtitle">Untick "Active" to hide an item from new requests. Old records keep it.</p>
+    @foreach (var row in Model.Rows)
+    {
+        <form asp-action="@Model.SaveAction" method="post" class="row g-2 align-items-center border-bottom py-2">
+            <input type="hidden" name="id" value="@row.Id" />
+            <div class="col-md-8">
+                <input type="text" name="name" value="@row.Name" class="form-control" maxlength="100" required aria-label="Name" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label><input type="checkbox" name="isActive" value="true" checked="@row.IsActive" /> Active</label>
+            </div>
+            <div class="col-6 col-md-2 d-grid"><button type="submit" class="btn btn-soft">Save</button></div>
+        </form>
+    }
+</div>

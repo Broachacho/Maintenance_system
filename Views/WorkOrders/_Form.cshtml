@@ -1,0 +1,118 @@
+@model WorkOrderFormViewModel
+@{
+    var currentUserId = User.ToCurrentUser().Id;
+    var isAdmin = User.IsInRole("Admin");
+}
+<div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
+
+@if (Model.Duplicates.Count > 0)
+{
+    <div class="alert alert-warning" role="alert">
+        <strong>Possible duplicate.</strong> An unfinished request already exists for this room.
+        Review its issue description before continuing:
+        <ul class="mb-2">
+            @foreach (var d in Model.Duplicates)
+            {
+                <li>
+                    <strong>@d.Number: @d.Title</strong>
+                    (@d.Status, requested @d.RequestedAt.ToString("MMM d, yyyy"))
+                    <details class="small">
+                        <summary>View issue description</summary>
+                        <p class="mb-1">@d.Description</p>
+                    </details>
+                    @if (isAdmin || d.RequesterId == currentUserId)
+                    {
+                        <a asp-controller="WorkOrders" asp-action="Details" asp-route-id="@d.Id">
+                            Open full request
+                        </a>
+                    }
+                </li>
+            }
+        </ul>
+        <label><input asp-for="ConfirmDuplicate" /> Submit anyway: my request is different</label>
+    </div>
+}
+
+<div class="request-form-grid">
+    <div class="request-field">
+        <label asp-for="Title" class="form-label">Request Title <span class="required-mark">*</span></label>
+        <div class="request-field-input">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M14 3v6h5M9 14h6M9 18h6" /></svg>
+            <input asp-for="Title" class="form-control" placeholder="e.g., Broken Air Conditioning Unit" />
+        </div>
+        <span asp-validation-for="Title" class="text-danger"></span>
+    </div>
+    <div class="request-field">
+        <label asp-for="LocationId" class="form-label">DWCC Location <span class="required-mark">*</span></label>
+        <div class="request-field-input">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>
+            <select asp-for="LocationId" asp-items="Model.Locations" class="form-select">
+                <option value="">Select location</option>
+            </select>
+        </div>
+        <span asp-validation-for="LocationId" class="text-danger"></span>
+    </div>
+    <div class="request-field">
+        <label asp-for="CategoryId" class="form-label">Category <span class="required-mark">*</span></label>
+        <div class="request-field-input">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13 13 20l-9-9V4h7l9 9Z" /><circle cx="8" cy="8" r="1" /></svg>
+            <select asp-for="CategoryId" asp-items="Model.Categories" class="form-select">
+                <option value="">Select category</option>
+            </select>
+        </div>
+        <span asp-validation-for="CategoryId" class="text-danger"></span>
+    </div>
+    <div class="request-field">
+        <label asp-for="RoomArea" class="form-label">Room / Specific Area <span class="required-mark">*</span></label>
+        <div class="request-field-input">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v15M3 20h18M9 20v-5h6v5M8 8h.01M12 8h.01M16 8h.01" /></svg>
+            <input asp-for="RoomArea" class="form-control" placeholder="e.g., Science Lab - Room 302" />
+        </div>
+        <span asp-validation-for="RoomArea" class="text-danger"></span>
+    </div>
+    <fieldset class="request-priority-field">
+        <legend class="form-label">Priority Level <span class="required-mark">*</span></legend>
+        <p class="request-priority-help">Select the urgency based on school operations and safety.</p>
+        <div class="request-priority-options">
+            <label class="priority-choice priority-choice-low">
+                <input asp-for="Priority" type="radio" value="@((int)Priority.Low)" />
+                <span class="priority-choice-content">
+                    <span class="priority-choice-heading"><strong>Low</strong></span>
+                    <small>Minor cosmetic issue, no class disruption</small>
+                </span>
+            </label>
+            <label class="priority-choice priority-choice-medium">
+                <input asp-for="Priority" type="radio" value="@((int)Priority.Medium)" />
+                <span class="priority-choice-content">
+                    <span class="priority-choice-heading"><strong>Medium</strong></span>
+                    <small>Affects comfort, work can continue</small>
+                </span>
+            </label>
+            <label class="priority-choice priority-choice-high">
+                <input asp-for="Priority" type="radio" value="@((int)Priority.High)" />
+                <span class="priority-choice-content">
+                    <span class="priority-choice-heading"><strong>High</strong></span>
+                    <small>Disrupts class or office operation</small>
+                </span>
+            </label>
+            <label class="priority-choice priority-choice-urgent">
+                <input asp-for="Priority" type="radio" value="@((int)Priority.Urgent)" />
+                <span class="priority-choice-content">
+                    <span class="priority-choice-heading"><strong>Urgent</strong></span>
+                    <small>Immediate safety hazard, flood, or live wires</small>
+                </span>
+            </label>
+        </div>
+        <span asp-validation-for="Priority" class="text-danger"></span>
+    </fieldset>
+    <div class="request-field request-description-field">
+        <label asp-for="Description" class="form-label">Problem Description <span class="required-mark">*</span></label>
+        <textarea asp-for="Description" class="form-control" rows="3" data-character-count maxlength="1000"
+                  placeholder="Describe the issue in detail (e.g., AC unit is making loud rattling noise and not blowing cold air...)"></textarea>
+        <span asp-validation-for="Description" class="text-danger"></span>
+        <div class="request-description-meta">
+            <span>Describe the issue clearly to help maintenance staff prepare the right tools.</span>
+            <span><span data-character-count-value>@(Model.Description?.Length ?? 0)</span> / 1000</span>
+        </div>
+    </div>
+</div>

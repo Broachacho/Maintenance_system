@@ -1,0 +1,34 @@
+@model List<WorkOrder>
+<div class="table-container">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>WO Number</th><th>Title</th><th>Location</th><th>Priority</th>
+                <th>Status</th><th>Requested</th><th>Target</th><th>Staff</th><th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var w in Model)
+            {
+                <tr>
+                    <td class="text-nowrap"><a asp-controller="WorkOrders" asp-action="Details" asp-route-id="@w.Id">@w.Number</a></td>
+                    <td>@w.Title</td>
+                    <td>@w.Location?.Name<div class="small text-muted">@w.RoomArea</div></td>
+                    <td><span class="requester-priority priority-@w.Priority">@w.Priority</span></td>
+                    <td><partial name="_Status" model="w" /></td>
+                    <td class="text-nowrap">@w.RequestedAt.ToString("MMM d, yyyy")</td>
+                    <td class="text-nowrap">@(w.TargetDate?.ToString("MMM d, yyyy") ?? "-")</td>
+                    <td>@(w.AssignedStaff?.FullName ?? "-")</td>
+                    <td>
+                        <a class="admin-button work-order-view-button"
+                           asp-controller="WorkOrders" asp-action="Details" asp-route-id="@w.Id">View</a>
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="9" class="text-center py-4">No work orders here.</td></tr>
+            }
+        </tbody>
+    </table>
+</div>

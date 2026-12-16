@@ -1,0 +1,158 @@
+@model ReportViewModel
+@{
+    ViewData["Title"] = "Reports & Analytics";
+    ViewData["BodyClass"] = "reports-page-print";
+    var firstEntry = Model.Table.Rows.Count == 0 ? 0 : 1;
+    var lastEntry = Model.Table.Rows.Count;
+    var resultLabel = Model.Type switch
+    {
+        ReportType.AcceptedByStaff => "staff member(s)",
+        ReportType.Feedback => "feedback record(s)",
+        ReportType.Categories => "category group(s)",
+        ReportType.Locations => "location group(s)",
+        _ => "work order(s)"
+    };
+}
+
+<div class="reports-page">
+    <section class="admin-card report-filter-card no-print">
+        <form asp-action="Index" method="get" class="report-filter-form">
+            <div>
+                <label for="type">Report Type</label>
+                <select id="type" name="type" class="form-select">
+                    @foreach (var type in Enum.GetValues<ReportType>())
+                    {
+                        <option value="@type" selected="@(type == Model.Type)">@type.Label()</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="from">From Date</label>
+                <input type="date" id="from" name="from" class="form-control"
+                       value="@Model.From.ToString("yyyy-MM-dd")" />
+            </div>
+            <div>
+                <label for="to">To Date</label>
+                <input type="date" id="to" name="to" class="form-control"
+                       value="@Model.To.ToString("yyyy-MM-dd")" />
+            </div>
+            <div>
+                <label for="categoryId">Category</label>
+                <select id="categoryId" name="categoryId" class="form-select">
+                    <option value="">All Categories</option>
+                    @foreach (var category in Model.Categories)
+                    {
+                        <option value="@category.Id" selected="@(Model.CategoryId == category.Id)">@category.Name</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label for="locationId">Location</label>
+                <select id="locationId" name="locationId" class="form-select">
+                    <option value="">All Locations</option>
+                    @foreach (var location in Model.Locations)
+                    {
+                        <option value="@location.Id" selected="@(Model.LocationId == location.Id)">@location.Name</option>
+                    }
+                </select>
+            </div>
+            <button type="submit" class="btn btn-green report-generate-button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M14 3v6h5M9 14h6M9 18h6" /></svg>
+                Generate Report
+            </button>
+        </form>
+    </section>
+
+    <section class="admin-card report-results-card">
+        <div class="report-print-header print-only">
+            <h2>Divine Word College of Calapan - Maintenance Department</h2>
+        </div>
+        <div class="report-results-heading">
+            <div>
+                <h1>@Model.Table.Title</h1>
+                <p>
+                    @Model.From.ToString("MMM d, yyyy") to @Model.To.ToString("MMM d, yyyy")
+                    &bull; @Model.Table.Basis
+                    &bull; @Model.Table.Rows.Count @resultLabel
+                </p>
+            </div>
+            <div class="report-export-actions no-print">
+                <a class="admin-button admin-button-primary" asp-action="Csv" asp-route-type="@Model.Type"
+                   asp-route-from="@Model.From.ToString("yyyy-MM-dd")" asp-route-to="@Model.To.ToString("yyyy-MM-dd")"
+                   asp-route-categoryId="@Model.CategoryId" asp-route-locationId="@Model.LocationId">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16" /></svg>
+                    Export to CSV
+                </a>
+                <button type="button" class="admin-button" data-print
+                        title="Choose Save as PDF in the print dialog">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M14 3v6h5M8 16h8M8 19h5" /></svg>
+                    Export to PDF
+                </button>
+            </div>
+        </div>
+
+        @if (Model.Table.Summary is { } summary)
+        {
+            <div class="report-summary-grid">
+                <article class="report-summary-card">
+                    <span>Total Completed</span>
+                    <strong>@summary.TotalCompleted</strong>
+                </article>
+                <article class="report-summary-card">
+                    <span>Total Hours</span>
+                    <strong>@($"{summary.TotalHours:0.0} hrs")</strong>
+                </article>
+                <article class="report-summary-card">
+                    <span>Avg. Completion Time</span>
+                    <strong>@(summary.AverageCompletionDays.HasValue ? $"{summary.AverageCompletionDays.Value:0.0} Days" : "N/A")</strong>
+                </article>
+                <article class="report-summary-card">
+                    <span>Staff Utilized</span>
+                    <strong>@summary.StaffUtilized</strong>
+                </article>
+            </div>
+        }
+
+        <div class="table-container report-table-container">
+            <table class="table report-table">
+                <thead>
+                    <tr>
+                        @foreach (var column in Model.Table.Columns)
+                        {
+                            <th>@column</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Table.Rows)
+                    {
+                        <tr>
+                            @foreach (var cell in row)
+                            {
+                                <td>@cell</td>
+                            }
+                        </tr>
+                    }
+                    @if (Model.Table.Rows.Count == 0)
+                    {
+                        <tr><td colspan="@Model.Table.Columns.Length" class="text-center">No records for this date range.</td></tr>
+                    }
+                </tbody>
+                @if (Model.Table.Summary is { } totals)
+                {
+                    <tfoot>
+                        <tr>
+                            <th colspan="6">Total: @totals.TotalCompleted Work Orders</th>
+                            <th colspan="2">@($"{totals.TotalHours:0.00} Hours Total")</th>
+                        </tr>
+                    </tfoot>
+                }
+            </table>
+        </div>
+
+        <div class="report-results-footer">
+            <span>Showing @firstEntry-@lastEntry of @Model.Table.Rows.Count @resultLabel</span>
+            <span>Report generated @Model.GeneratedAt.ToString("MMM d, yyyy h:mm tt")</span>
+        </div>
+    </section>
+</div>

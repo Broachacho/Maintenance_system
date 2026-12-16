@@ -1,0 +1,57 @@
+@model List<WorkOrder>
+<div class="table-container">
+    <table class="table admin-table requester-table">
+        <thead>
+            <tr>
+                <th>WO Number</th><th>Title</th><th>Location</th><th>Priority</th>
+                <th>Status</th><th>Requested</th><th>Target</th><th>Staff</th><th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var order in Model)
+            {
+                <tr>
+                    <td><a asp-controller="WorkOrders" asp-action="Details" asp-route-id="@order.Id">@order.Number</a></td>
+                    <td>@order.Title</td>
+                    <td>@order.Location?.Name<div class="small text-muted">@order.RoomArea</div></td>
+                    <td><span class="requester-priority priority-@order.Priority">@order.Priority</span></td>
+                    <td><partial name="_Status" model="order" /></td>
+                    <td>@order.RequestedAt.ToString("MMM d, h:mm tt")</td>
+                    <td>@(order.TargetDate?.ToString("MMM d, h:mm tt") ?? "Pending acceptance")</td>
+                    <td>@(order.AssignedStaff?.FullName ?? "Unassigned")</td>
+                    <td>
+                        <div class="requester-row-actions">
+                            @if (order.Status == WorkOrderStatus.Pending)
+                            {
+                                <a class="requester-action" asp-controller="WorkOrders" asp-action="Edit" asp-route-id="@order.Id">Edit</a>
+                                <form asp-controller="WorkOrders" asp-action="Cancel" asp-route-id="@order.Id"
+                                      method="post" data-confirm="Cancel this request?">
+                                    <button class="requester-action requester-cancel-action" type="submit">Cancel</button>
+                                </form>
+                            }
+                            else if (order.Status == WorkOrderStatus.Completed && order.Feedback == null)
+                            {
+                                <a class="requester-action" asp-controller="WorkOrders" asp-action="Details"
+                                   asp-route-id="@order.Id" asp-fragment="feedback">Rate Service</a>
+                            }
+                            else if (order.Feedback != null)
+                            {
+                                <a class="requester-action" asp-controller="WorkOrders" asp-action="Details" asp-route-id="@order.Id">
+                                    Rated @order.Feedback.Rating/5
+                                </a>
+                            }
+                            else
+                            {
+                                <a class="requester-action" asp-controller="WorkOrders" asp-action="Details" asp-route-id="@order.Id">View Status</a>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="9" class="text-center py-4">No requests found.</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
